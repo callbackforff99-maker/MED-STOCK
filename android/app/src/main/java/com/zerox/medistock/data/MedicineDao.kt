@@ -63,6 +63,13 @@ interface MedicineDao {
     @Query("UPDATE daily_purchase_items SET quantity=:quantity, estimatedUnitPrice=:price WHERE id=:id")
     suspend fun updateDailyItem(id: Long, quantity: Int, price: Double)
 
+    @Transaction
+    suspend fun addOrIncreaseDailyItem(item: DailyPurchaseItemEntity) {
+        val existing = findOpenDailyItem(item.listId, item.medicineName)
+        if (existing == null) insertDailyItem(item)
+        else updateDailyItem(existing.id, existing.quantity + item.quantity, item.estimatedUnitPrice)
+    }
+
     @Query("DELETE FROM daily_purchase_items WHERE id=:id AND purchaseStatus='PENDING'")
     suspend fun deletePendingItem(id: Long)
 
@@ -71,6 +78,9 @@ interface MedicineDao {
 
     @Query("SELECT * FROM daily_purchase_items WHERE id=:id LIMIT 1")
     suspend fun getDailyItem(id: Long): DailyPurchaseItemEntity?
+
+    @Query("SELECT * FROM daily_purchase_items WHERE listId=:listId AND LOWER(medicineName)=LOWER(:name) AND purchaseStatus IN ('PENDING','PARTIAL') LIMIT 1")
+    suspend fun findOpenDailyItem(listId: Long, name: String): DailyPurchaseItemEntity?
 
     @Query("UPDATE daily_purchase_items SET purchasedQuantity=:purchasedQuantity, actualUnitPrice=:actualPrice, purchaseStatus=:status, stockSyncMode=:syncMode WHERE id=:id")
     suspend fun updatePurchase(id: Long, purchasedQuantity: Int, actualPrice: Double, status: String, syncMode: String)
