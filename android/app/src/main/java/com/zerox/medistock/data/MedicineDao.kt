@@ -85,7 +85,7 @@ interface MedicineDao {
     @Query("SELECT * FROM daily_purchase_items WHERE listId=:listId AND LOWER(medicineName)=LOWER(:name) AND purchaseStatus IN ('PENDING','PARTIAL') LIMIT 1")
     suspend fun findOpenDailyItem(listId: Long, name: String): DailyPurchaseItemEntity?
 
-    @Query("UPDATE daily_purchase_items SET purchasedQuantity=:purchasedQuantity, actualUnitPrice=:actualPrice, purchaseStatus=:status, stockSyncMode=:syncMode WHERE id=:id")
+    @Query("UPDATE daily_purchase_items SET purchasedQuantity=:purchasedQuantity, actualUnitPrice=:actualPrice, purchaseStatus=:status, stockSyncMode=:syncMode, inventorySynced=0 WHERE id=:id")
     suspend fun updatePurchase(id: Long, purchasedQuantity: Int, actualPrice: Double, status: String, syncMode: String)
 
     @Query("UPDATE daily_purchase_items SET inventorySyncedQuantity=:quantity, inventorySynced=:synced WHERE id=:id")
