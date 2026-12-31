@@ -11,6 +11,7 @@ import androidx.compose.animation.core.tween
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.rotate
 import androidx.compose.runtime.LaunchedEffect
 import kotlinx.coroutines.delay
 import androidx.activity.ComponentActivity
@@ -58,10 +59,22 @@ class MainActivity : ComponentActivity() {
    MaterialTheme(colorScheme = scheme) {
     var showSplash by remember { mutableStateOf(true) }
     LaunchedEffect(Unit) { delay(3600); showSplash = false }
+    var introSeen by remember { mutableStateOf(prefs.getBoolean("intro_seen", false)) }
+    var startProfileSetup by remember { mutableStateOf(false) }
     var guestExplored by remember { mutableStateOf(prefs.getBoolean("guest_explored", false)) }
     var profileCreated by remember { mutableStateOf(prefs.getBoolean("profile_created", false)) }
     var guestSession by remember { mutableStateOf(false) }
     if (showSplash) StockXSplash()
+    else if (!introSeen) StockXOnboarding(
+     onGetStarted = { introSeen = true; startProfileSetup = true; prefs.edit().putBoolean("intro_seen", true).apply() },
+     onGuest = { introSeen = true; guestExplored = true; guestSession = true; prefs.edit().putBoolean("intro_seen", true).putBoolean("guest_explored", true).apply() }
+    )
+    else if (startProfileSetup && !profileCreated) ProfileSetup(
+     onComplete = { owner, shop ->
+      prefs.edit().putBoolean("profile_created", true).putString("owner_name", owner).putString("shop_name", shop).apply()
+      profileCreated = true
+     }
+    )
     else if (!guestExplored && !profileCreated) GuestWelcome(
      onExplore = { guestExplored = true; guestSession = true; prefs.edit().putBoolean("guest_explored", true).apply() },
      onCreateAccount = { guestExplored = true; prefs.edit().putBoolean("guest_explored", true).apply() }
@@ -73,6 +86,56 @@ class MainActivity : ComponentActivity() {
      }
     )
     else MediStockApp(this@MainActivity, dao, darkMode, prefs) { enabled -> darkMode = enabled; prefs.edit().putBoolean("dark_mode", enabled).apply() }
+   }
+  }
+ }
+}
+
+@Composable
+private fun StockXOnboarding(onGetStarted: () -> Unit, onGuest: () -> Unit) {
+ val dark = Color(0xFF020906)
+ val emerald = Color(0xFF00E99A)
+ Box(
+  Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(Color(0xFF010403), Color(0xFF03150E), Color(0xFF010604)))).padding(horizontal = 27.dp),
+  contentAlignment = Alignment.Center
+ ) {
+  Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
+   Spacer(Modifier.weight(0.65f))
+   Box(Modifier.size(278.dp), contentAlignment = Alignment.Center) {
+    Box(Modifier.size(260.dp).background(Brush.radialGradient(listOf(Color(0x4400E99A), Color(0x1600D98B), Color.Transparent)), CircleShape))
+    Box(Modifier.offset(x = 88.dp, y = 65.dp).size(68.dp, 25.dp).rotate(-35f).background(Brush.horizontalGradient(listOf(Color(0xFF00B879), Color(0xFF5BFFD0))), RoundedCornerShape(50)))
+    Box(Modifier.offset(x = (-92).dp, y = 65.dp).size(54.dp, 22.dp).rotate(18f).background(Color(0xFFE7F4EF), RoundedCornerShape(50)))
+    Box(Modifier.offset(x = 94.dp, y = (-24).dp).size(45.dp, 18.dp).rotate(-32f).background(Brush.horizontalGradient(listOf(Color(0xFF00B879), Color(0xFFB9FFE6))), RoundedCornerShape(50)))
+    Box(Modifier.offset(y = 12.dp).size(132.dp, 154.dp), contentAlignment = Alignment.TopCenter) {
+     Box(Modifier.padding(top = 2.dp).size(86.dp, 27.dp).background(Brush.verticalGradient(listOf(Color(0xFF087B57), Color(0xFF00D98B))), RoundedCornerShape(topStart = 9.dp, topEnd = 9.dp, bottomStart = 5.dp, bottomEnd = 5.dp)))
+     Box(Modifier.padding(top = 24.dp).size(118.dp, 125.dp).background(Brush.linearGradient(listOf(Color(0xFF00B879), Color(0xFFE9FFF6), Color(0xFFB8E9D7))), RoundedCornerShape(24.dp)), contentAlignment = Alignment.Center) {
+      Box(Modifier.size(58.dp).background(Color(0xFF087A53), RoundedCornerShape(15.dp)), contentAlignment = Alignment.Center) {
+       Icon(Icons.Default.Add, null, tint = Color.White, modifier = Modifier.size(52.dp))
+      }
+     }
+    }
+    Icon(Icons.Default.TrendingUp, null, tint = emerald, modifier = Modifier.offset(x = 105.dp, y = (-94).dp).size(47.dp))
+   }
+   Spacer(Modifier.height(22.dp))
+   Text("Manage Your", color = Color(0xFFF4FAF6), fontSize = 25.sp, fontWeight = FontWeight.SemiBold)
+   Row(horizontalArrangement = Arrangement.Center) {
+    Text("Medicine Stock ", color = Color(0xFFF4FAF6), fontSize = 25.sp, fontWeight = FontWeight.SemiBold)
+    Text("Easily", color = emerald, fontSize = 25.sp, fontWeight = FontWeight.Bold)
+   }
+   Spacer(Modifier.height(14.dp))
+   Text("Track inventory, monitor stock and never run out of medicines.", color = Color(0xFFA7B7AE), fontSize = 14.sp, lineHeight = 21.sp, textAlign = androidx.compose.ui.text.style.TextAlign.Center, modifier = Modifier.fillMaxWidth(0.88f))
+   Spacer(Modifier.height(26.dp))
+   Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
+    repeat(3) { i -> Box(Modifier.size(if (i == 0) 9.dp else 7.dp).background(if (i == 0) emerald else Color(0xFF385047), CircleShape)) }
+   }
+   Spacer(Modifier.weight(0.48f))
+   Button(onClick = onGetStarted, modifier = Modifier.fillMaxWidth().height(54.dp), shape = RoundedCornerShape(17.dp), colors = ButtonDefaults.buttonColors(containerColor = emerald, contentColor = Color(0xFF002116))) {
+    Text("Get Started", fontSize = 15.sp, fontWeight = FontWeight.Bold)
+    Spacer(Modifier.width(8.dp))
+    Icon(Icons.Default.ArrowForward, null, modifier = Modifier.size(19.dp))
+   }
+   TextButton(onClick = onGuest, modifier = Modifier.padding(top = 7.dp, bottom = 22.dp)) {
+    Text("Continue as Guest", color = Color(0xFFC2D0C8), fontSize = 13.sp, fontWeight = FontWeight.Medium)
    }
   }
  }
