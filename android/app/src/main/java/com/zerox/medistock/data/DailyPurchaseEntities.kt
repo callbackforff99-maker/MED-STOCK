@@ -1,5 +1,6 @@
 package com.zerox.medistock.data
 
+import androidx.room.ColumnInfo
 import androidx.room.Entity
 import androidx.room.Index
 import androidx.room.PrimaryKey
@@ -37,7 +38,7 @@ data class DailyPurchaseItemEntity(
     val purchaseStatus: String = "PENDING",
     val stockSyncMode: String = "MANUAL",
     val inventorySynced: Boolean = false,
-    val inventorySyncedQuantity: Int = 0,
+    @ColumnInfo(defaultValue = "0") val inventorySyncedQuantity: Int = 0,
     val createdAt: Long = System.currentTimeMillis(),
     val carriedFromItemId: Long? = null
 )
