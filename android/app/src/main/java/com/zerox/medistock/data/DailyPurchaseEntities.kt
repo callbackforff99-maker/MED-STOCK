@@ -37,6 +37,7 @@ data class DailyPurchaseItemEntity(
     val purchaseStatus: String = "PENDING",
     val stockSyncMode: String = "MANUAL",
     val inventorySynced: Boolean = false,
+    val inventorySyncedQuantity: Int = 0,
     val createdAt: Long = System.currentTimeMillis(),
     val carriedFromItemId: Long? = null
 )
