@@ -85,8 +85,8 @@ interface MedicineDao {
     @Query("UPDATE daily_purchase_items SET purchasedQuantity=:purchasedQuantity, actualUnitPrice=:actualPrice, purchaseStatus=:status, stockSyncMode=:syncMode WHERE id=:id")
     suspend fun updatePurchase(id: Long, purchasedQuantity: Int, actualPrice: Double, status: String, syncMode: String)
 
-    @Query("UPDATE daily_purchase_items SET inventorySynced=1 WHERE id=:id")
-    suspend fun markInventorySynced(id: Long)
+    @Query("UPDATE daily_purchase_items SET inventorySyncedQuantity=:quantity, inventorySynced=:synced WHERE id=:id")
+    suspend fun markInventorySynced(id: Long, quantity: Int, synced: Boolean)
 
     @Transaction
     suspend fun ensureDailyList(date: String, now: Long): DailyPurchaseListEntity {
@@ -122,34 +122,40 @@ interface MedicineDao {
     suspend fun syncPurchaseToInventory(itemId: Long, now: Long) {
         val item = getDailyItem(itemId) ?: return
         if (item.inventorySynced || item.purchasedQuantity <= 0) return
+        val unsynced = (item.purchasedQuantity - item.inventorySyncedQuantity).coerceAtLeast(0)
+        if (unsynced <= 0) return
         val medicine = item.medicineId?.let { getMedicine(it) } ?: return
-        setQty(medicine.id, medicine.quantity + item.purchasedQuantity)
+        setQty(medicine.id, medicine.quantity + unsynced)
         insertMovement(
             StockMovementEntity(
                 medicineId = medicine.id,
                 medicineName = medicine.name,
                 movementType = "IN",
-                quantity = item.purchasedQuantity,
+                quantity = unsynced,
                 unitPrice = item.actualUnitPrice,
-                totalAmount = item.purchasedQuantity * item.actualUnitPrice,
+                totalAmount = unsynced * item.actualUnitPrice,
                 occurredAt = now
             )
         )
-        markInventorySynced(itemId)
+        markInventorySynced(itemId, item.purchasedQuantity, true)
     }
 
     @Transaction
     suspend fun recordPurchase(itemId: Long, purchasedQuantity: Int, actualUnitPrice: Double, syncMode: String, now: Long) {
         val item = getDailyItem(itemId) ?: return
-        val purchased = purchasedQuantity.coerceIn(0, item.quantity)
-        val remaining = item.quantity - purchased
+        val remainingBefore = (item.quantity - item.purchasedQuantity).coerceAtLeast(0)
+        val purchased = purchasedQuantity.coerceIn(0, remainingBefore)
+        val totalPurchased = item.purchasedQuantity + purchased
+        val remaining = item.quantity - totalPurchased
+        val totalCost = item.purchasedQuantity * item.actualUnitPrice + purchased * actualUnitPrice
+        val blendedPrice = if (totalPurchased > 0) totalCost / totalPurchased else actualUnitPrice
         val status = when {
-            purchased <= 0 -> "PENDING"
+            totalPurchased <= 0 -> "PENDING"
             remaining > 0 -> "PARTIAL"
             else -> "PURCHASED"
         }
-        updatePurchase(itemId, purchased, actualUnitPrice, status, syncMode)
-        if (syncMode == "AUTO" && purchased > 0 && !item.inventorySynced) {
+        updatePurchase(itemId, totalPurchased, blendedPrice, status, syncMode)
+        if (syncMode == "AUTO" && purchased > 0) {
             val medicine = item.medicineId?.let { getMedicine(it) }
             if (medicine != null) {
                 setQty(medicine.id, medicine.quantity + purchased)
@@ -164,7 +170,7 @@ interface MedicineDao {
                         occurredAt = now
                     )
                 )
-                markInventorySynced(itemId)
+                markInventorySynced(itemId, item.inventorySyncedQuantity + purchased, item.inventorySyncedQuantity + purchased >= totalPurchased)
             }
         }
     }
