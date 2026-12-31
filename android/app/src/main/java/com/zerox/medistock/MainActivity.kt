@@ -184,6 +184,7 @@ private fun ProfileSetup(onComplete: (String, String) -> Unit) {
 @Composable
 private fun MediStockApp(context: Context, dao: MedicineDao, darkMode: Boolean, prefs: android.content.SharedPreferences, onDarkModeChange: (Boolean) -> Unit) {
  val medicines by dao.observeAll().collectAsState(initial = emptyList())
+ val movements by dao.observeMovements(0L, Long.MAX_VALUE).collectAsState(initial = emptyList())
  val scope = rememberCoroutineScope()
  var page by remember { mutableIntStateOf(0) }
  var addOpen by remember { mutableStateOf(false) }
@@ -199,7 +200,7 @@ private fun MediStockApp(context: Context, dao: MedicineDao, darkMode: Boolean, 
   } }
  ) { pad ->
   when (page) {
-   0 -> HomeScreen(medicines, Modifier.padding(pad), { page = 1 }, { addOpen = true }, prefs.getString("owner_name", "Owner") ?: "Owner", prefs.getString("shop_name", "My Shop") ?: "My Shop")
+   0 -> HomeScreen(medicines, movements, Modifier.padding(pad), { page = 1 }, { addOpen = true }, prefs.getString("owner_name", "Owner") ?: "Owner", prefs.getString("shop_name", "My Shop") ?: "My Shop")
    1 -> InventoryScreen(medicines, search, { search = it }, Modifier.padding(pad), { page = 0 }, { item, action -> selected = item; mode = action })
    2 -> ShortlistScreen(medicines.filter { it.quantity <= it.minimumStock }, Modifier.padding(pad))
    3 -> MoreScreen(Modifier.padding(pad), darkMode, onDarkModeChange, { page = 4 }, prefs.getString("owner_name", "Owner") ?: "Owner", prefs.getString("shop_name", "My Shop") ?: "My Shop")
@@ -223,16 +224,131 @@ private fun MediStockApp(context: Context, dao: MedicineDao, darkMode: Boolean, 
 }
 
 @Composable
-private fun HomeScreen(data: List<MedicineEntity>, modifier: Modifier, inventory: () -> Unit, add: () -> Unit, ownerName: String, shopName: String) {
- val low = data.count { it.quantity <= it.minimumStock }
+private fun HomeScreen(data: List<MedicineEntity>, movements: List<StockMovementEntity>, modifier: Modifier, inventory: () -> Unit, add: () -> Unit, ownerName: String, shopName: String) {
+ val lowItems = data.filter { it.quantity <= it.minimumStock }
+ val low = lowItems.size
  val value = data.sumOf { it.quantity * it.unitPrice }
- LazyColumn(modifier.fillMaxSize().padding(horizontal = 18.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
-  item { Column(Modifier.padding(top = 24.dp)) { Text("STOCK X", color = MaterialTheme.colorScheme.primary, fontSize = 25.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = 2.sp); Text("Stock management, made simple", color = MaterialTheme.colorScheme.onSurfaceVariant) } }
-  item { Card(colors = CardDefaults.cardColors(containerColor = Green), shape = RoundedCornerShape(22.dp), modifier = Modifier.fillMaxWidth()) { Column(Modifier.padding(20.dp)) { Text("GOOD DAY, $ownerName", color = Color.White.copy(alpha = .75f), fontSize = 11.sp, letterSpacing = 1.5.sp); Text("Your shop at a glance", color = Color.White, fontSize = 21.sp, fontWeight = FontWeight.Bold); Text("$shopName • Active", color = Color.White.copy(alpha = .85f)) } } }
-  item { Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) { StatCard("Total medicines", data.size.toString(), Modifier.weight(1f)); StatCard("Stock value", "৳" + String.format(Locale.US, "%.2f", value), Modifier.weight(1f)) } }
-  item { Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) { StatCard("Low stock", low.toString(), Modifier.weight(1f)); StatCard("Items tracked", data.size.toString(), Modifier.weight(1f)) } }
-  item { Text("Quick actions", fontWeight = FontWeight.Bold, fontSize = 18.sp); Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) { ActionCard("Add medicine", add, Modifier.weight(1f)); ActionCard("View inventory", inventory, Modifier.weight(1f)) } }
-  item { Text("Inventory overview", fontWeight = FontWeight.Bold, fontSize = 18.sp); EmptyCard(if (data.isEmpty()) "Your inventory is empty" else data.size.toString() + " medicines in your shop", if (data.isEmpty()) "Add your first medicine to get started." else low.toString() + " medicines need a stock check.") }
+ val todayStart = remember { java.util.Calendar.getInstance().apply { set(java.util.Calendar.HOUR_OF_DAY, 0); set(java.util.Calendar.MINUTE, 0); set(java.util.Calendar.SECOND, 0); set(java.util.Calendar.MILLISECOND, 0) }.timeInMillis }
+ val today = movements.filter { it.occurredAt >= todayStart }
+ val stockIn = today.filter { it.movementType.equals("IN", true) }.sumOf { it.quantity }
+ val stockOut = today.filter { it.movementType.equals("OUT", true) }.sumOf { it.quantity }
+ val recent = movements.sortedByDescending { it.occurredAt }.take(4)
+ val emerald = Color(0xFF00E99A)
+ val soft = Color(0xFF9AA9A1)
+ LazyColumn(modifier.fillMaxSize().background(Color(0xFF050908)).padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(15.dp), contentPadding = PaddingValues(top = 22.dp, bottom = 24.dp)) {
+  item {
+   Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+    Column(Modifier.weight(1f)) {
+     Text("GOOD DAY, ${ownerName.uppercase()}", color = Color(0xFF55D8A6), fontSize = 11.sp, fontWeight = FontWeight.SemiBold, letterSpacing = 1.4.sp)
+     Spacer(Modifier.height(5.dp))
+     Text("Your dashboard", color = Color(0xFFF1F7F3), fontSize = 27.sp, fontWeight = FontWeight.Bold)
+     Text("Here's what's happening in your shop.", color = soft, fontSize = 13.sp)
+    }
+    Box(Modifier.size(46.dp).background(Color(0xFF10241A), CircleShape), contentAlignment = Alignment.Center) { Icon(Icons.Default.Store, null, tint = emerald, modifier = Modifier.size(23.dp)) }
+   }
+  }
+  item {
+   Column(Modifier.fillMaxWidth().background(Brush.linearGradient(listOf(Color(0xFF07583D), Color(0xFF06261B), Color(0xFF07130E))), RoundedCornerShape(23.dp)).padding(20.dp)) {
+    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+     Text("ACTIVE SHOP", color = Color(0xFFB8D5C6), fontSize = 10.sp, letterSpacing = 1.3.sp, modifier = Modifier.weight(1f))
+     Row(Modifier.background(Color(0x3329DFA0), RoundedCornerShape(30.dp)).padding(horizontal = 11.dp, vertical = 7.dp), verticalAlignment = Alignment.CenterVertically) { Box(Modifier.size(7.dp).background(emerald, CircleShape)); Spacer(Modifier.width(6.dp)); Text("ACTIVE", color = Color.White, fontSize = 10.sp, fontWeight = FontWeight.SemiBold) }
+    }
+    Spacer(Modifier.height(17.dp))
+    Text(shopName, color = Color.White, fontSize = 24.sp, fontWeight = FontWeight.Bold)
+    Spacer(Modifier.height(16.dp))
+    Box(Modifier.fillMaxWidth().height(1.dp).background(Color(0x3348A987)))
+    Spacer(Modifier.height(13.dp))
+    Row(horizontalArrangement = Arrangement.spacedBy(28.dp)) {
+     Column { Text("MEDICINES", color = Color(0xFFB8D5C6), fontSize = 9.sp, letterSpacing = 1.sp); Text(data.size.toString(), color = Color.White, fontSize = 21.sp, fontWeight = FontWeight.SemiBold) }
+     Column { Text("LOW STOCK", color = Color(0xFFB8D5C6), fontSize = 9.sp, letterSpacing = 1.sp); Text(low.toString(), color = Color(0xFFFFC16B), fontSize = 21.sp, fontWeight = FontWeight.SemiBold) }
+    }
+   }
+  }
+  item {
+   Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) { Text("Stock overview", color = Color(0xFFF0F6F2), fontSize = 18.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f)); Text("LIVE SUMMARY", color = Color(0xFF56D8A7), fontSize = 9.sp, fontWeight = FontWeight.SemiBold, letterSpacing = 1.sp) }
+   Spacer(Modifier.height(10.dp))
+   Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) { HomeMetricCard("Stock value", "৳" + String.format(Locale.US, "%.0f", value), Icons.Default.AccountBalanceWallet, Modifier.weight(1f)); HomeMetricCard("Total items", data.size.toString(), Icons.Default.Medication, Modifier.weight(1f)) }
+    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) { HomeMetricCard("Low stock", low.toString(), Icons.Default.WarningAmber, Modifier.weight(1f), low > 0); HomeMetricCard("Boxes in hand", data.sumOf { it.quantity }.toString(), Icons.Default.Inventory2, Modifier.weight(1f)) }
+   }
+  }
+  item {
+   Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) { Text("Today's Activity", color = Color(0xFFF0F6F2), fontSize = 18.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f)); Text("TODAY", color = soft, fontSize = 9.sp, letterSpacing = 1.sp) }
+   Spacer(Modifier.height(10.dp))
+   Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) { HomeActivityCard("Stock In", "+$stockIn", Icons.Default.TrendingUp, Color(0xFF35DFA1), Modifier.weight(1f)); HomeActivityCard("Stock Out", "-$stockOut", Icons.Default.TrendingDown, Color(0xFFFF737B), Modifier.weight(1f)) }
+  }
+  item {
+   Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) { Text("Quick actions", color = Color(0xFFF0F6F2), fontSize = 18.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f)); Text("SHORTCUTS", color = soft, fontSize = 9.sp, letterSpacing = 1.sp) }
+   Spacer(Modifier.height(10.dp))
+   Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) { HomeQuickAction("Add medicine", "Register new stock item", Icons.Default.Add, add, Modifier.weight(1f)); HomeQuickAction("Inventory", "Browse all medicines", Icons.Default.Inventory2, inventory, Modifier.weight(1f)) }
+  }
+  item {
+   Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+    Column(Modifier.weight(1f)) { Text("Needs attention", color = Color(0xFFF0F6F2), fontSize = 18.sp, fontWeight = FontWeight.Bold); Text("Medicines running low", color = soft, fontSize = 12.sp) }
+    TextButton(onClick = inventory) { Text("View all", color = Color(0xFF55D8A6)) }
+   }
+   if (lowItems.isEmpty()) HomeNotice("All medicines are sufficiently stocked.", "No low-stock alerts right now.", Icons.Default.CheckCircle)
+   else Column(verticalArrangement = Arrangement.spacedBy(8.dp)) { lowItems.take(3).forEach { med ->
+    Row(Modifier.fillMaxWidth().background(Color(0xFF111917), RoundedCornerShape(15.dp)).padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
+     Box(Modifier.size(42.dp).background(Color(0xFF342719), RoundedCornerShape(11.dp)), contentAlignment = Alignment.Center) { Icon(Icons.Default.Medication, null, tint = Color(0xFFFFB65C)) }
+     Spacer(Modifier.width(10.dp))
+     Column(Modifier.weight(1f)) { Text(med.name + if (med.strength.isNotBlank()) " " + med.strength else "", color = Color(0xFFF1F6F2), fontSize = 13.sp, fontWeight = FontWeight.SemiBold, maxLines = 1); Text(med.company.ifBlank { "Medicine stock" }, color = soft, fontSize = 10.sp, maxLines = 1) }
+     Column(horizontalAlignment = Alignment.End) { Text("${med.quantity} left", color = Color(0xFFFFB65C), fontSize = 12.sp, fontWeight = FontWeight.Bold); Text("Min ${med.minimumStock}", color = soft, fontSize = 10.sp) }
+    }
+   } }
+  }
+  item {
+   Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) { Text("Recent activity", color = Color(0xFFF0F6F2), fontSize = 18.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f)); Text("LATEST", color = soft, fontSize = 9.sp, letterSpacing = 1.sp) }
+   Spacer(Modifier.height(9.dp))
+   if (recent.isEmpty()) HomeNotice("No stock activity yet.", "Your stock movements will appear here.", Icons.Default.History)
+   else Column(verticalArrangement = Arrangement.spacedBy(8.dp)) { recent.forEach { move ->
+    val isIn = move.movementType.equals("IN", true)
+    Row(Modifier.fillMaxWidth().background(Color(0xFF111917), RoundedCornerShape(14.dp)).padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
+     Box(Modifier.size(38.dp).background(if (isIn) Color(0xFF103526) else Color(0xFF351D22), RoundedCornerShape(10.dp)), contentAlignment = Alignment.Center) { Icon(if (isIn) Icons.Default.ArrowDownward else Icons.Default.ArrowUpward, null, tint = if (isIn) Color(0xFF39DFA2) else Color(0xFFFF777F)) }
+     Spacer(Modifier.width(10.dp))
+     Column(Modifier.weight(1f)) { Text(move.medicineName, color = Color(0xFFF1F6F2), fontSize = 12.sp, fontWeight = FontWeight.SemiBold); Text(if (isIn) "Stock In" else "Stock Out", color = soft, fontSize = 10.sp) }
+     Text((if (isIn) "+" else "-") + move.quantity, color = if (isIn) Color(0xFF39DFA2) else Color(0xFFFF777F), fontSize = 13.sp, fontWeight = FontWeight.Bold)
+    }
+   } }
+  }
+ }
+}
+
+@Composable
+private fun HomeMetricCard(label: String, value: String, icon: androidx.compose.ui.graphics.vector.ImageVector, modifier: Modifier, warning: Boolean = false) {
+ Column(modifier.background(Color(0xFF111917), RoundedCornerShape(18.dp)).border(1.dp, Color(0xFF1D2923), RoundedCornerShape(18.dp)).padding(14.dp)) {
+  Box(Modifier.size(38.dp).background(if (warning) Color(0xFF38291A) else Color(0xFF123529), RoundedCornerShape(11.dp)), contentAlignment = Alignment.Center) { Icon(icon, null, tint = if (warning) Color(0xFFFFB65C) else Color(0xFF35DFA1), modifier = Modifier.size(20.dp)) }
+  Spacer(Modifier.height(12.dp))
+  Text(value, color = Color(0xFFF3F8F5), fontSize = 21.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+  Spacer(Modifier.height(4.dp))
+  Text(label, color = Color(0xFF9AA9A1), fontSize = 11.sp)
+ }
+}
+
+@Composable
+private fun HomeActivityCard(label: String, value: String, icon: androidx.compose.ui.graphics.vector.ImageVector, tint: Color, modifier: Modifier) {
+ Row(modifier.background(Color(0xFF111917), RoundedCornerShape(15.dp)).border(1.dp, Color(0xFF1D2923), RoundedCornerShape(15.dp)).padding(13.dp), verticalAlignment = Alignment.CenterVertically) {
+  Icon(icon, null, tint = tint, modifier = Modifier.size(23.dp))
+  Spacer(Modifier.width(9.dp))
+  Column { Text(label, color = Color(0xFF9AA9A1), fontSize = 10.sp); Text(value, color = Color(0xFFF2F7F4), fontSize = 17.sp, fontWeight = FontWeight.Bold) }
+ }
+}
+
+@Composable
+private fun HomeQuickAction(label: String, subtitle: String, icon: androidx.compose.ui.graphics.vector.ImageVector, onClick: () -> Unit, modifier: Modifier) {
+ Row(modifier.clip(RoundedCornerShape(15.dp)).background(Color(0xFF111917)).clickable(onClick = onClick).padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
+  Box(Modifier.size(42.dp).background(Color(0xFF123529), RoundedCornerShape(12.dp)), contentAlignment = Alignment.Center) { Icon(icon, null, tint = Color(0xFF35DFA1)) }
+  Spacer(Modifier.width(9.dp))
+  Column(Modifier.weight(1f)) { Text(label, color = Color(0xFFF1F6F2), fontSize = 12.sp, fontWeight = FontWeight.SemiBold); Text(subtitle, color = Color(0xFF9AA9A1), fontSize = 9.sp, maxLines = 2) }
+ }
+}
+
+@Composable
+private fun HomeNotice(title: String, subtitle: String, icon: androidx.compose.ui.graphics.vector.ImageVector) {
+ Row(Modifier.fillMaxWidth().background(Color(0xFF111917), RoundedCornerShape(15.dp)).padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
+  Icon(icon, null, tint = Color(0xFF35DFA1), modifier = Modifier.size(24.dp))
+  Spacer(Modifier.width(10.dp))
+  Column { Text(title, color = Color(0xFFF1F6F2), fontSize = 12.sp, fontWeight = FontWeight.SemiBold); Text(subtitle, color = Color(0xFF9AA9A1), fontSize = 10.sp) }
  }
 }
 
