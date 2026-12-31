@@ -2,6 +2,12 @@ package com.zerox.medistock
 import android.os.Bundle
 import android.content.Context
 import androidx.compose.ui.platform.LocalUriHandler
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
+import androidx.compose.animation.core.tween
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.draw.clip
@@ -51,7 +57,7 @@ class MainActivity : ComponentActivity() {
    val scheme = if (darkMode) darkColorScheme(primary = Green, onPrimary = Color(0xFF002116), secondary = Color(0xFF6DE7B4), background = Bg, onBackground = Color(0xFFF4F7F5), surface = DarkSurface, onSurface = Color(0xFFF4F7F5), surfaceVariant = Color(0xFF202B25), onSurfaceVariant = MutedText, outline = Color(0xFF34443B), error = Crimson) else lightColorScheme(primary = Color(0xFF087A53), onPrimary = Color.White, background = Color(0xFFF3F7F4), onBackground = Color(0xFF14221B), surface = Color.White, onSurface = Color(0xFF14221B), surfaceVariant = Color(0xFFE7EFEA), onSurfaceVariant = Color(0xFF62736A), outline = Color(0xFFD3DED7))
    MaterialTheme(colorScheme = scheme) {
     var showSplash by remember { mutableStateOf(true) }
-    LaunchedEffect(Unit) { delay(1800); showSplash = false }
+    LaunchedEffect(Unit) { delay(3600); showSplash = false }
     var guestExplored by remember { mutableStateOf(prefs.getBoolean("guest_explored", false)) }
     var profileCreated by remember { mutableStateOf(prefs.getBoolean("profile_created", false)) }
     var guestSession by remember { mutableStateOf(false) }
@@ -279,16 +285,70 @@ private fun DeveloperLink(label: String, icon: androidx.compose.ui.graphics.vect
 
 @Composable
 private fun StockXSplash() {
- Box(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(Color(0xFF020806), Color(0xFF001B12), Color(0xFF020403)))), contentAlignment = Alignment.Center) {
-  Column(horizontalAlignment = Alignment.CenterHorizontally) {
-   Box(Modifier.size(156.dp).shadow(24.dp, RoundedCornerShape(34.dp)).background(Color(0xFF03150F), RoundedCornerShape(34.dp)), contentAlignment = Alignment.Center) {
-    Icon(Icons.Default.MedicalServices, null, tint = Color(0xFF00F59B), modifier = Modifier.size(82.dp))
-    Text("X", color = Color.White, fontSize = 42.sp, fontWeight = FontWeight.Black, modifier = Modifier.offset(x = 28.dp, y = 25.dp))
+ var stage by remember { mutableIntStateOf(0) }
+ LaunchedEffect(Unit) {
+  delay(950)
+  stage = 1
+  delay(950)
+  stage = 2
+ }
+ Box(
+  Modifier.fillMaxSize().background(
+   Brush.verticalGradient(
+    listOf(Color(0xFF010503), Color(0xFF03150E), Color(0xFF010604))
+   )
+  ),
+  contentAlignment = Alignment.Center
+ ) {
+  Box(
+   Modifier.size(260.dp).background(
+    Brush.radialGradient(
+     listOf(Color(0x3300F59B), Color(0x1400D98B), Color.Transparent)
+    ),
+    CircleShape
+   ),
+   contentAlignment = Alignment.Center
+  ) {
+   Column(horizontalAlignment = Alignment.CenterHorizontally) {
+    Box(Modifier.height(154.dp), contentAlignment = Alignment.Center) {
+     AnimatedVisibility(
+      visible = stage == 0,
+      enter = fadeIn(tween(650)) + scaleIn(initialScale = 0.68f, animationSpec = tween(850)),
+      exit = fadeOut(tween(260)) + scaleOut(targetScale = 0.82f, animationSpec = tween(260))
+     ) {
+      Text(
+       "X",
+       color = Color(0xFF00E99A),
+       fontSize = 132.sp,
+       fontWeight = FontWeight.Black,
+       letterSpacing = (-8).sp
+      )
+     }
+     AnimatedVisibility(
+      visible = stage >= 1,
+      enter = fadeIn(tween(650)) + scaleIn(initialScale = 0.88f, animationSpec = tween(700))
+     ) {
+      Row(verticalAlignment = Alignment.CenterVertically) {
+       Text("STOCK ", color = Color(0xFFF5FFF9), fontSize = 39.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = 1.2.sp)
+       Text("X", color = Color(0xFF00E99A), fontSize = 43.sp, fontWeight = FontWeight.Black)
+      }
+     }
+    }
+    AnimatedVisibility(
+     visible = stage >= 2,
+     enter = fadeIn(tween(750)) + scaleIn(initialScale = 0.94f, animationSpec = tween(750))
+    ) {
+     Column(horizontalAlignment = Alignment.CenterHorizontally) {
+      Spacer(Modifier.height(12.dp))
+      Box(Modifier.width(72.dp).height(2.dp).background(Color(0xFF00D98B), RoundedCornerShape(2.dp)))
+      Spacer(Modifier.height(17.dp))
+      Row(verticalAlignment = Alignment.CenterVertically) {
+       Text("Developed by ", color = Color(0xFF9AA9A1), fontSize = 13.sp, letterSpacing = 0.5.sp)
+       Text("ZEROX", color = Color(0xFF00E99A), fontSize = 14.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.1.sp)
+      }
+     }
+    }
    }
-   Spacer(Modifier.height(22.dp))
-   Text("STOCK X", color = Color.White, fontSize = 27.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = 3.sp)
-   Spacer(Modifier.height(7.dp))
-   Text("Developed by ZEROX", color = Color(0xFF00D98A), fontSize = 13.sp, letterSpacing = 1.sp)
   }
  }
 }
