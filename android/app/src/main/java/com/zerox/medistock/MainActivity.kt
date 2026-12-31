@@ -592,7 +592,7 @@ private fun ShortlistScreen(dao: MedicineDao, medicines: List<MedicineEntity>, m
        }
        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
         Text("Estimate: ৳${String.format(Locale.US, "%.0f", item.quantity * item.estimatedUnitPrice)}", color = Color(0xFFD7E2DB), fontSize = 11.sp, modifier = Modifier.weight(1f))
-        if (item.purchaseStatus != "PURCHASED" && dailyList?.status == "OPEN") TextButton(onClick = { purchaseTarget = item; actualQty = (item.quantity - item.purchasedQuantity).coerceAtLeast(0).toString(); actualPrice = item.estimatedUnitPrice.toString(); syncMode = "MANUAL" }) { Text("Record purchase", color = Green, fontSize = 10.sp) }
+        if (item.purchaseStatus != "PURCHASED" && dailyList?.status == "OPEN") TextButton(onClick = { purchaseTarget = item; actualQty = (item.quantity - item.purchasedQuantity).coerceAtLeast(0).toString(); actualPrice = item.estimatedUnitPrice.toString(); syncMode = item.stockSyncMode }) { Text("Record purchase", color = Green, fontSize = 10.sp) }
         if (item.purchaseStatus == "PENDING") TextButton(onClick = { scope.launch { dao.deletePendingItem(item.id) } }) { Text("Remove", color = Crimson, fontSize = 10.sp) }
        }
        if (item.purchasedQuantity > 0) {
@@ -616,13 +616,13 @@ private fun ShortlistScreen(dao: MedicineDao, medicines: List<MedicineEntity>, m
   AlertDialog(onDismissRequest = { purchaseTarget = null }, title = { Text("Record purchase") }, text = {
    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
     Text(target.medicineName, fontWeight = FontWeight.Bold)
-    OutlinedTextField(actualQty, { actualQty = it.filter(Char::isDigit) }, label = { Text("Purchased quantity (max ${target.quantity})") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), singleLine = true)
+    OutlinedTextField(actualQty, { actualQty = it.filter(Char::isDigit) }, label = { Text("Purchased quantity (remaining ${(target.quantity - target.purchasedQuantity).coerceAtLeast(0)})") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), singleLine = true)
     OutlinedTextField(actualPrice, { actualPrice = it.filter { ch -> ch.isDigit() || ch == '.' } }, label = { Text("Actual unit price ৳") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), singleLine = true)
     Text("Inventory handling", fontWeight = FontWeight.SemiBold, fontSize = 12.sp)
-    Row(verticalAlignment = Alignment.CenterVertically) { RadioButton(syncMode == "AUTO", { syncMode = "AUTO" }); Text("Automatic Stock IN", fontSize = 11.sp) }
-    Row(verticalAlignment = Alignment.CenterVertically) { RadioButton(syncMode == "MANUAL", { syncMode = "MANUAL" }); Text("Manual Stock IN", fontSize = 11.sp) }
+    Row(verticalAlignment = Alignment.CenterVertically) { RadioButton(syncMode == "AUTO", { syncMode = "AUTO" }, enabled = target.purchasedQuantity == 0); Text("Automatic Stock IN", fontSize = 11.sp) }
+    Row(verticalAlignment = Alignment.CenterVertically) { RadioButton(syncMode == "MANUAL", { syncMode = "MANUAL" }, enabled = target.purchasedQuantity == 0); Text("Manual Stock IN", fontSize = 11.sp) }
    }
-  }, confirmButton = { Button(enabled = (actualQty.toIntOrNull() ?: 0) in 1..target.quantity, onClick = {
+  }, confirmButton = { Button(enabled = (actualQty.toIntOrNull() ?: 0) in 1..(target.quantity - target.purchasedQuantity).coerceAtLeast(0), onClick = {
    val q = actualQty.toIntOrNull() ?: 0; val p = actualPrice.toDoubleOrNull() ?: 0.0
    scope.launch { dao.recordPurchase(target.id, q, p, syncMode, System.currentTimeMillis()) }
    purchaseTarget = null
