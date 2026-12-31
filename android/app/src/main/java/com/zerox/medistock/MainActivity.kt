@@ -12,6 +12,8 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.rotate
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.runtime.LaunchedEffect
 import kotlinx.coroutines.delay
 import androidx.activity.ComponentActivity
@@ -58,7 +60,7 @@ class MainActivity : ComponentActivity() {
    val scheme = if (darkMode) darkColorScheme(primary = Green, onPrimary = Color(0xFF002116), secondary = Color(0xFF6DE7B4), background = Bg, onBackground = Color(0xFFF4F7F5), surface = DarkSurface, onSurface = Color(0xFFF4F7F5), surfaceVariant = Color(0xFF202B25), onSurfaceVariant = MutedText, outline = Color(0xFF34443B), error = Crimson) else lightColorScheme(primary = Color(0xFF087A53), onPrimary = Color.White, background = Color(0xFFF3F7F4), onBackground = Color(0xFF14221B), surface = Color.White, onSurface = Color(0xFF14221B), surfaceVariant = Color(0xFFE7EFEA), onSurfaceVariant = Color(0xFF62736A), outline = Color(0xFFD3DED7))
    MaterialTheme(colorScheme = scheme) {
     var showSplash by remember { mutableStateOf(true) }
-    LaunchedEffect(Unit) { delay(3600); showSplash = false }
+    LaunchedEffect(Unit) { delay(5000); showSplash = false }
     var introSeen by remember { mutableStateOf(prefs.getBoolean("intro_seen", false)) }
     var startProfileSetup by remember { mutableStateOf(false) }
     var guestExplored by remember { mutableStateOf(prefs.getBoolean("guest_explored", false)) }
@@ -717,21 +719,55 @@ private fun DeveloperLink(label: String, icon: androidx.compose.ui.graphics.vect
 private fun StockXSplash() {
  var stage by remember { mutableIntStateOf(0) }
  LaunchedEffect(Unit) {
-  delay(950)
+  delay(900)
   stage = 1
-  delay(950)
+  delay(900)
   stage = 2
+  delay(900)
+  stage = 3
  }
+ val watermarkAlpha by androidx.compose.animation.core.animateFloatAsState(
+  targetValue = if (stage >= 3) 0.115f else 0f,
+  animationSpec = tween(durationMillis = 1250),
+  label = "developerWatermarkAlpha"
+ )
  Box(
-  Modifier.fillMaxSize().background(
-   Brush.verticalGradient(
-    listOf(Color(0xFF010503), Color(0xFF03150E), Color(0xFF010604))
-   )
-  ),
+  Modifier.fillMaxSize().background(Color(0xFF070B09)),
   contentAlignment = Alignment.Center
  ) {
+  if (stage >= 3) {
+   Image(
+    painter = painterResource(id = R.drawable.developer_shafin),
+    contentDescription = "SHAFIN portrait watermark",
+    contentScale = ContentScale.Crop,
+    modifier = Modifier.fillMaxSize().alpha(watermarkAlpha)
+   )
+   Box(
+    Modifier.fillMaxSize().background(
+     Brush.verticalGradient(
+      listOf(Color(0xE6070B09), Color(0xC9070B09), Color(0xF2070B09))
+     )
+    )
+   )
+   Box(
+    Modifier.fillMaxSize().background(
+     Brush.radialGradient(
+      listOf(Color(0x3310D98B), Color(0x1600A86B), Color.Transparent)
+     )
+    )
+   )
+  } else {
+   Box(
+    Modifier.fillMaxSize().background(
+     Brush.verticalGradient(
+      listOf(Color(0xFF010503), Color(0xFF03150E), Color(0xFF010604))
+     )
+    )
+   )
+  }
+
   Box(
-   Modifier.size(260.dp).background(
+   Modifier.size(280.dp).background(
     Brush.radialGradient(
      listOf(Color(0x3300F59B), Color(0x1400D98B), Color.Transparent)
     ),
@@ -743,31 +779,68 @@ private fun StockXSplash() {
     AnimatedVisibility(
      visible = stage == 0,
      enter = fadeIn(tween(650)) + scaleIn(initialScale = 0.68f, animationSpec = tween(850)),
-     exit = fadeOut(tween(260)) + scaleOut(targetScale = 0.82f, animationSpec = tween(260))
+     exit = fadeOut(tween(420)) + scaleOut(targetScale = 0.78f, animationSpec = tween(420))
     ) {
      Text("X", color = Color(0xFF00E99A), fontSize = 132.sp, fontWeight = FontWeight.Black, letterSpacing = (-8).sp)
     }
+
     AnimatedVisibility(
-     visible = stage >= 1,
-     enter = fadeIn(tween(650)) + scaleIn(initialScale = 0.88f, animationSpec = tween(700))
+     visible = stage == 1,
+     enter = fadeIn(tween(650)) + scaleIn(initialScale = 0.88f, animationSpec = tween(700)),
+     exit = fadeOut(tween(380)) + scaleOut(targetScale = 0.92f, animationSpec = tween(380))
     ) {
      Row(verticalAlignment = Alignment.CenterVertically) {
       Text("STOCK ", color = Color(0xFFF5FFF9), fontSize = 39.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = 1.2.sp)
       Text("X", color = Color(0xFF00E99A), fontSize = 43.sp, fontWeight = FontWeight.Black)
      }
     }
+
     AnimatedVisibility(
-     visible = stage >= 2,
-     enter = fadeIn(tween(750)) + scaleIn(initialScale = 0.94f, animationSpec = tween(750))
+     visible = stage == 2,
+     enter = fadeIn(tween(650)) + scaleIn(initialScale = 0.94f, animationSpec = tween(650)),
+     exit = fadeOut(tween(420))
     ) {
      Column(horizontalAlignment = Alignment.CenterHorizontally) {
+      Text("STOCK X", color = Color(0xFFF5FFF9), fontSize = 37.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = 1.5.sp)
+      Spacer(Modifier.height(13.dp))
+      Box(Modifier.width(76.dp).height(2.dp).background(Color(0xFF00D98B), RoundedCornerShape(2.dp)))
+      Spacer(Modifier.height(15.dp))
+      Text("INVENTORY  •  CONTROL  •  MANAGEMENT", color = Color(0xFF9AA9A1), fontSize = 9.sp, letterSpacing = 1.1.sp)
+     }
+    }
+
+    AnimatedVisibility(
+     visible = stage >= 3,
+     enter = fadeIn(tween(1050, delayMillis = 280)) + scaleIn(initialScale = 0.96f, animationSpec = tween(1150, delayMillis = 280))
+    ) {
+     Column(horizontalAlignment = Alignment.CenterHorizontally) {
+      Text(
+       "DEVELOPED BY",
+       color = Color(0xFFD7E9E0),
+       fontSize = 12.sp,
+       fontWeight = FontWeight.Medium,
+       letterSpacing = 3.2.sp
+      )
+      Spacer(Modifier.height(8.dp))
+      Text(
+       "ZEROX",
+       color = Color(0xFF00E99A),
+       fontSize = 37.sp,
+       fontWeight = FontWeight.Black,
+       letterSpacing = 5.sp
+      )
+      Spacer(Modifier.height(13.dp))
+      Box(Modifier.width(62.dp).height(2.dp).background(
+       Brush.horizontalGradient(listOf(Color.Transparent, Color(0xFF00E99A), Color.Transparent)),
+       RoundedCornerShape(2.dp)
+      ))
       Spacer(Modifier.height(12.dp))
-      Box(Modifier.width(72.dp).height(2.dp).background(Color(0xFF00D98B), RoundedCornerShape(2.dp)))
-      Spacer(Modifier.height(17.dp))
-      Row(verticalAlignment = Alignment.CenterVertically) {
-       Text("Developed by ", color = Color(0xFF9AA9A1), fontSize = 13.sp, letterSpacing = 0.5.sp)
-       Text("ZEROX", color = Color(0xFF00E99A), fontSize = 14.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.1.sp)
-      }
+      Text(
+       "YOUR INVENTORY. YOUR CONTROL.",
+       color = Color(0xFF91A79B),
+       fontSize = 9.sp,
+       letterSpacing = 1.2.sp
+      )
      }
     }
    }
