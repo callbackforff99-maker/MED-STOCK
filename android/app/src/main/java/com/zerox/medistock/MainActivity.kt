@@ -373,28 +373,20 @@ private fun StockXSplash() {
    contentAlignment = Alignment.Center
   ) {
    Column(horizontalAlignment = Alignment.CenterHorizontally) {
-    Box(Modifier.height(154.dp), contentAlignment = Alignment.Center) {
-     AnimatedVisibility(
-      visible = stage == 0,
-      enter = fadeIn(tween(650)) + scaleIn(initialScale = 0.68f, animationSpec = tween(850)),
-      exit = fadeOut(tween(260)) + scaleOut(targetScale = 0.82f, animationSpec = tween(260))
-     ) {
-      Text(
-       "X",
-       color = Color(0xFF00E99A),
-       fontSize = 132.sp,
-       fontWeight = FontWeight.Black,
-       letterSpacing = (-8).sp
-      )
-     }
-     AnimatedVisibility(
-      visible = stage >= 1,
-      enter = fadeIn(tween(650)) + scaleIn(initialScale = 0.88f, animationSpec = tween(700))
-     ) {
-      Row(verticalAlignment = Alignment.CenterVertically) {
-       Text("STOCK ", color = Color(0xFFF5FFF9), fontSize = 39.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = 1.2.sp)
-       Text("X", color = Color(0xFF00E99A), fontSize = 43.sp, fontWeight = FontWeight.Black)
-      }
+    AnimatedVisibility(
+     visible = stage == 0,
+     enter = fadeIn(tween(650)) + scaleIn(initialScale = 0.68f, animationSpec = tween(850)),
+     exit = fadeOut(tween(260)) + scaleOut(targetScale = 0.82f, animationSpec = tween(260))
+    ) {
+     Text("X", color = Color(0xFF00E99A), fontSize = 132.sp, fontWeight = FontWeight.Black, letterSpacing = (-8).sp)
+    }
+    AnimatedVisibility(
+     visible = stage >= 1,
+     enter = fadeIn(tween(650)) + scaleIn(initialScale = 0.88f, animationSpec = tween(700))
+    ) {
+     Row(verticalAlignment = Alignment.CenterVertically) {
+      Text("STOCK ", color = Color(0xFFF5FFF9), fontSize = 39.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = 1.2.sp)
+      Text("X", color = Color(0xFF00E99A), fontSize = 43.sp, fontWeight = FontWeight.Black)
      }
     }
     AnimatedVisibility(
