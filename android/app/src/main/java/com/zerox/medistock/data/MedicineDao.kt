@@ -2,6 +2,7 @@ package com.zerox.medistock.data
 
 import androidx.room.Dao
 import androidx.room.Insert
+import androidx.room.OnConflictStrategy
 import androidx.room.Query
 import androidx.room.Transaction
 import kotlinx.coroutines.flow.Flow
@@ -17,6 +18,9 @@ interface MedicineDao {
     @Query("UPDATE medicines SET quantity=:qty WHERE id=:id")
     suspend fun setQty(id: Long, qty: Int)
 
+    @Query("SELECT * FROM medicines WHERE id=:id LIMIT 1")
+    suspend fun getMedicine(id: Long): MedicineEntity?
+
     @Insert
     suspend fun insertMovement(item: StockMovementEntity)
 
@@ -28,4 +32,109 @@ interface MedicineDao {
 
     @Query("SELECT * FROM stock_movements WHERE occurredAt >= :fromInclusive AND occurredAt < :toExclusive ORDER BY occurredAt ASC")
     fun observeMovements(fromInclusive: Long, toExclusive: Long): Flow<List<StockMovementEntity>>
+
+    @Insert(onConflict = OnConflictStrategy.IGNORE)
+    suspend fun insertCatalog(item: MedicineCatalogEntity)
+
+    @Query("UPDATE medicine_catalog SET name=:name, strength=:strength, company=:company, lastUsedAt=:usedAt WHERE normalizedName=:normalized")
+    suspend fun refreshCatalog(normalized: String, name: String, strength: String, company: String, usedAt: Long)
+
+    @Query("SELECT * FROM medicine_catalog WHERE normalizedName LIKE :prefix || '%' OR name LIKE '%' || :query || '%' ORDER BY lastUsedAt DESC LIMIT 12")
+    fun searchCatalog(query: String, prefix: String): Flow<List<MedicineCatalogEntity>>
+
+    @Query("SELECT * FROM daily_purchase_lists WHERE localDate=:date LIMIT 1")
+    suspend fun getDailyList(date: String): DailyPurchaseListEntity?
+
+    @Insert(onConflict = OnConflictStrategy.IGNORE)
+    suspend fun insertDailyList(list: DailyPurchaseListEntity): Long
+
+    @Query("SELECT * FROM daily_purchase_lists WHERE localDate < :date ORDER BY localDate DESC LIMIT 1")
+    suspend fun getPreviousDailyList(date: String): DailyPurchaseListEntity?
+
+    @Query("SELECT * FROM daily_purchase_items WHERE listId=:listId AND purchaseStatus IN ('PENDING','PARTIAL') ORDER BY id")
+    suspend fun getCarryForwardItems(listId: Long): List<DailyPurchaseItemEntity>
+
+    @Query("SELECT * FROM daily_purchase_items WHERE listId=:listId ORDER BY id")
+    fun observeDailyItems(listId: Long): Flow<List<DailyPurchaseItemEntity>>
+
+    @Insert
+    suspend fun insertDailyItem(item: DailyPurchaseItemEntity): Long
+
+    @Query("UPDATE daily_purchase_items SET quantity=:quantity, estimatedUnitPrice=:price WHERE id=:id")
+    suspend fun updateDailyItem(id: Long, quantity: Int, price: Double)
+
+    @Query("DELETE FROM daily_purchase_items WHERE id=:id AND purchaseStatus='PENDING'")
+    suspend fun deletePendingItem(id: Long)
+
+    @Query("UPDATE daily_purchase_lists SET status='CLOSED', closedAt=:closedAt WHERE id=:id AND status='OPEN'")
+    suspend fun closeDailyList(id: Long, closedAt: Long)
+
+    @Query("SELECT * FROM daily_purchase_items WHERE id=:id LIMIT 1")
+    suspend fun getDailyItem(id: Long): DailyPurchaseItemEntity?
+
+    @Query("UPDATE daily_purchase_items SET purchasedQuantity=:purchasedQuantity, actualUnitPrice=:actualPrice, purchaseStatus=:status, stockSyncMode=:syncMode WHERE id=:id")
+    suspend fun updatePurchase(id: Long, purchasedQuantity: Int, actualPrice: Double, status: String, syncMode: String)
+
+    @Query("UPDATE daily_purchase_items SET inventorySynced=1 WHERE id=:id")
+    suspend fun markInventorySynced(id: Long)
+
+    @Transaction
+    suspend fun ensureDailyList(date: String, now: Long): DailyPurchaseListEntity {
+        val existing = getDailyList(date)
+        if (existing != null) return existing
+        val newId = insertDailyList(DailyPurchaseListEntity(localDate = date, createdAt = now))
+        val created = getDailyList(date) ?: DailyPurchaseListEntity(id = newId, localDate = date, createdAt = now)
+        val previous = getPreviousDailyList(date)
+        if (previous != null) {
+            getCarryForwardItems(previous.id).forEach { old ->
+                val remaining = (old.quantity - old.purchasedQuantity).coerceAtLeast(0)
+                if (remaining > 0) insertDailyItem(
+                    DailyPurchaseItemEntity(
+                        listId = created.id,
+                        medicineId = old.medicineId,
+                        medicineName = old.medicineName,
+                        strength = old.strength,
+                        quantity = remaining,
+                        estimatedUnitPrice = old.estimatedUnitPrice,
+                        purchaseStatus = "PENDING",
+                        stockSyncMode = old.stockSyncMode,
+                        carriedFromItemId = old.id,
+                        createdAt = now
+                    )
+                )
+            }
+        }
+        return created
+    }
+
+    @Transaction
+    suspend fun recordPurchase(itemId: Long, purchasedQuantity: Int, actualUnitPrice: Double, syncMode: String, now: Long) {
+        val item = getDailyItem(itemId) ?: return
+        val purchased = purchasedQuantity.coerceIn(0, item.quantity)
+        val remaining = item.quantity - purchased
+        val status = when {
+            purchased <= 0 -> "PENDING"
+            remaining > 0 -> "PARTIAL"
+            else -> "PURCHASED"
+        }
+        updatePurchase(itemId, purchased, actualUnitPrice, status, syncMode)
+        if (syncMode == "AUTO" && purchased > 0 && !item.inventorySynced) {
+            val medicine = item.medicineId?.let { getMedicine(it) }
+            if (medicine != null) {
+                setQty(medicine.id, medicine.quantity + purchased)
+                insertMovement(
+                    StockMovementEntity(
+                        medicineId = medicine.id,
+                        medicineName = medicine.name,
+                        movementType = "IN",
+                        quantity = purchased,
+                        unitPrice = actualUnitPrice,
+                        totalAmount = purchased * actualUnitPrice,
+                        occurredAt = now
+                    )
+                )
+                markInventorySynced(itemId)
+            }
+        }
+    }
 }
