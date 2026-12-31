@@ -42,6 +42,7 @@ abstract class MedicineDatabase : RoomDatabase() {
                 db.execSQL("CREATE TABLE IF NOT EXISTS daily_purchase_lists (id INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, localDate TEXT NOT NULL, status TEXT NOT NULL, createdAt INTEGER NOT NULL, closedAt INTEGER)")
                 db.execSQL("CREATE UNIQUE INDEX IF NOT EXISTS index_daily_purchase_lists_localDate ON daily_purchase_lists(localDate)")
                 db.execSQL("CREATE TABLE IF NOT EXISTS daily_purchase_items (id INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, listId INTEGER NOT NULL, medicineId INTEGER, medicineName TEXT NOT NULL, strength TEXT NOT NULL, quantity INTEGER NOT NULL, purchasedQuantity INTEGER NOT NULL, estimatedUnitPrice REAL NOT NULL, actualUnitPrice REAL NOT NULL, purchaseStatus TEXT NOT NULL, stockSyncMode TEXT NOT NULL, inventorySynced INTEGER NOT NULL, createdAt INTEGER NOT NULL, carriedFromItemId INTEGER)")
+                db.execSQL("ALTER TABLE daily_purchase_items ADD COLUMN inventorySyncedQuantity INTEGER NOT NULL DEFAULT 0")
                 db.execSQL("CREATE INDEX IF NOT EXISTS index_daily_purchase_items_listId ON daily_purchase_items(listId)")
                 db.execSQL("CREATE INDEX IF NOT EXISTS index_daily_purchase_items_medicineId ON daily_purchase_items(medicineId)")
                 db.execSQL("CREATE INDEX IF NOT EXISTS index_daily_purchase_items_listId_medicineName ON daily_purchase_items(listId, medicineName)")
