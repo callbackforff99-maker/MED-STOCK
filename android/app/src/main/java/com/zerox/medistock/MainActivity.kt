@@ -202,7 +202,7 @@ private fun MediStockApp(context: Context, dao: MedicineDao, darkMode: Boolean, 
   when (page) {
    0 -> HomeScreen(medicines, movements, Modifier.padding(pad), { page = 1 }, { addOpen = true }, prefs.getString("owner_name", "Owner") ?: "Owner", prefs.getString("shop_name", "My Shop") ?: "My Shop")
    1 -> InventoryScreen(medicines, search, { search = it }, Modifier.padding(pad), { page = 0 }, { item, action -> selected = item; mode = action })
-   2 -> ShortlistScreen(medicines.filter { it.quantity <= it.minimumStock }, Modifier.padding(pad))
+   2 -> ShortlistScreen(dao, medicines, Modifier.padding(pad))
    3 -> MoreScreen(Modifier.padding(pad), darkMode, onDarkModeChange, { page = 4 }, prefs.getString("owner_name", "Owner") ?: "Owner", prefs.getString("shop_name", "My Shop") ?: "My Shop")
    4 -> MonthlyReportScreen(context, dao, medicines) { page = 3 }
   }
@@ -483,13 +483,156 @@ private fun MedicineCard(item: MedicineEntity, onStock: (MedicineEntity, String)
 }
 
 @Composable
-private fun ShortlistScreen(items: List<MedicineEntity>, modifier: Modifier) {
- Column(modifier.fillMaxSize().padding(18.dp)) {
-  Text("Purchase shortlist", fontSize = 25.sp, fontWeight = FontWeight.Bold)
-  Text("Medicines at or below minimum stock", color = Color.Gray)
-  Spacer(Modifier.height(14.dp))
-  if (items.isEmpty()) EmptyCard("All stocked up", "No medicines currently need reordering.")
-  else LazyColumn { items(items, key = { it.id }) { m -> Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface), modifier = Modifier.fillMaxWidth().padding(bottom = 8.dp)) { ListItem(headlineContent = { Text(m.name, fontWeight = FontWeight.Bold) }, supportingContent = { Text(m.company) }, trailingContent = { Text(m.quantity.toString() + " left", color = Color(0xFFB45A19)) }) } } }
+private fun ShortlistScreen(dao: MedicineDao, medicines: List<MedicineEntity>, modifier: Modifier) {
+ val today = remember { java.time.LocalDate.now().toString() }
+ var dailyList by remember { mutableStateOf<DailyPurchaseListEntity?>(null) }
+ val scope = rememberCoroutineScope()
+ var query by remember { mutableStateOf("") }
+ var selectedMedicine by remember { mutableStateOf<MedicineEntity?>(null) }
+ var quantity by remember { mutableStateOf("1") }
+ var estimatedPrice by remember { mutableStateOf("0") }
+ var purchaseTarget by remember { mutableStateOf<DailyPurchaseItemEntity?>(null) }
+ var actualQty by remember { mutableStateOf("1") }
+ var actualPrice by remember { mutableStateOf("0") }
+ var syncMode by remember { mutableStateOf("MANUAL") }
+ val catalog by dao.searchCatalog(query.trim().lowercase(), query.trim().lowercase()).collectAsState(initial = emptyList())
+ LaunchedEffect(today) { dailyList = dao.ensureDailyList(today, System.currentTimeMillis()) }
+ val listId = dailyList?.id ?: 0L
+ val dailyItems by dao.observeDailyItems(listId).collectAsState(initial = emptyList())
+ val estimatedTotal = dailyItems.filter { it.purchaseStatus != "CANCELLED" }.sumOf { it.quantity * it.estimatedUnitPrice }
+ val actualTotal = dailyItems.sumOf { it.purchasedQuantity * it.actualUnitPrice }
+ val suggestions = medicines.filter { query.isNotBlank() && (it.name.contains(query, true) || it.strength.contains(query, true)) }.take(6)
+ val matchingCatalog = catalog.filter { query.isNotBlank() && it.name.contains(query, true) }
+ Column(modifier.fillMaxSize().background(Color(0xFF050908)).padding(horizontal = 16.dp)) {
+  Row(Modifier.fillMaxWidth().padding(top = 20.dp, bottom = 5.dp), verticalAlignment = Alignment.CenterVertically) {
+   Column(Modifier.weight(1f)) {
+    Text("DAILY PURCHASE PLANNER", color = Color(0xFF55D8A6), fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.3.sp)
+    Text("Shortlist", color = Color(0xFFF1F7F3), fontSize = 26.sp, fontWeight = FontWeight.Bold)
+    Text(today, color = Color(0xFF9AA9A1), fontSize = 12.sp)
+   }
+   Box(Modifier.background(Color(0xFF103526), RoundedCornerShape(12.dp)).padding(horizontal = 12.dp, vertical = 9.dp)) { Text("TODAY", color = Green, fontSize = 10.sp, fontWeight = FontWeight.Bold) }
+  }
+  Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(9.dp)) {
+   DailySummaryCard("Medicines", dailyItems.size.toString(), Modifier.weight(1f))
+   DailySummaryCard("Estimated", "৳" + String.format(Locale.US, "%.0f", estimatedTotal), Modifier.weight(1f))
+   DailySummaryCard("Purchased", "৳" + String.format(Locale.US, "%.0f", actualTotal), Modifier.weight(1f))
+  }
+  Spacer(Modifier.height(15.dp))
+  Text("ADD MEDICINE", color = Color(0xFF55D8A6), fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.2.sp)
+  Spacer(Modifier.height(7.dp))
+  OutlinedTextField(
+   value = query, onValueChange = { query = it; selectedMedicine = null }, modifier = Modifier.fillMaxWidth(),
+   placeholder = { Text("Search medicine name...", color = Color(0xFF8B9991), fontSize = 13.sp) },
+   leadingIcon = { Icon(Icons.Default.Search, null, tint = Green) }, singleLine = true, shape = RoundedCornerShape(13.dp),
+   colors = OutlinedTextFieldDefaults.colors(focusedContainerColor = Color(0xFF111917), unfocusedContainerColor = Color(0xFF111917), focusedBorderColor = Green, unfocusedBorderColor = Color(0xFF26362F), focusedTextColor = Color(0xFFF0F6F2), unfocusedTextColor = Color(0xFFF0F6F2), cursorColor = Green)
+  )
+  if (query.isNotBlank() && selectedMedicine == null && (suggestions.isNotEmpty() || matchingCatalog.isNotEmpty())) {
+   Column(Modifier.fillMaxWidth().padding(top = 4.dp).background(Color(0xFF111917), RoundedCornerShape(12.dp))) {
+    suggestions.distinctBy { it.id }.forEach { med ->
+     Row(Modifier.fillMaxWidth().clickable { selectedMedicine = med; query = med.name; estimatedPrice = med.unitPrice.toString() }.padding(11.dp), verticalAlignment = Alignment.CenterVertically) {
+      Icon(Icons.Default.Medication, null, tint = Green, modifier = Modifier.size(18.dp)); Spacer(Modifier.width(9.dp))
+      Column(Modifier.weight(1f)) { Text(med.name, color = Color.White, fontSize = 13.sp); Text(listOf(med.strength, med.company).filter { it.isNotBlank() }.joinToString(" • "), color = MutedText, fontSize = 10.sp) }
+      Text("Inventory", color = Green, fontSize = 9.sp)
+     }
+    }
+    matchingCatalog.forEach { med ->
+     if (suggestions.none { it.name.equals(med.name, true) }) {
+      Row(Modifier.fillMaxWidth().clickable { query = med.name; estimatedPrice = "0" }.padding(11.dp), verticalAlignment = Alignment.CenterVertically) {
+       Icon(Icons.Default.History, null, tint = Green, modifier = Modifier.size(18.dp)); Spacer(Modifier.width(9.dp)); Text(med.name + if (med.strength.isNotBlank()) " " + med.strength else "", color = Color.White, fontSize = 13.sp)
+      }
+     }
+    }
+   }
+  }
+  Row(Modifier.fillMaxWidth().padding(top = 9.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+   OutlinedTextField(quantity, { quantity = it.filter(Char::isDigit) }, Modifier.weight(0.8f), label = { Text("Quantity") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), singleLine = true, shape = RoundedCornerShape(12.dp), colors = OutlinedTextFieldDefaults.colors(focusedTextColor = Color.White, unfocusedTextColor = Color.White, focusedBorderColor = Green, unfocusedBorderColor = Color(0xFF26362F)))
+   OutlinedTextField(estimatedPrice, { estimatedPrice = it.filter { ch -> ch.isDigit() || ch == '.' } }, Modifier.weight(1f), label = { Text("Unit price ৳") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), singleLine = true, shape = RoundedCornerShape(12.dp), colors = OutlinedTextFieldDefaults.colors(focusedTextColor = Color.White, unfocusedTextColor = Color.White, focusedBorderColor = Green, unfocusedBorderColor = Color(0xFF26362F)))
+   Button(onClick = {
+    val name = selectedMedicine?.name ?: query.trim()
+    val qty = quantity.toIntOrNull() ?: 0
+    val price = estimatedPrice.toDoubleOrNull() ?: 0.0
+    val list = dailyList
+    if (name.isNotBlank() && qty > 0 && list != null && list.status == "OPEN") {
+     val med = selectedMedicine
+     scope.launch {
+      dao.insertCatalog(MedicineCatalogEntity(normalizedName = name.lowercase(), name = name, strength = med?.strength ?: "", company = med?.company ?: ""))
+      dao.refreshCatalog(name.lowercase(), name, med?.strength ?: "", med?.company ?: "", System.currentTimeMillis())
+      dao.addOrIncreaseDailyItem(DailyPurchaseItemEntity(listId = list.id, medicineId = med?.id, medicineName = name, strength = med?.strength ?: "", quantity = qty, estimatedUnitPrice = price))
+      query = ""; quantity = "1"; estimatedPrice = "0"; selectedMedicine = null
+     }
+    }
+   }, enabled = dailyList?.status == "OPEN" && query.isNotBlank() && (quantity.toIntOrNull() ?: 0) > 0, modifier = Modifier.height(54.dp), shape = RoundedCornerShape(12.dp), contentPadding = PaddingValues(horizontal = 13.dp)) { Icon(Icons.Default.Add, null); Text("Add", fontSize = 12.sp) }
+  }
+  Spacer(Modifier.height(16.dp))
+  Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+   Text("Today's items", color = Color(0xFFF0F6F2), fontSize = 17.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
+   Text("${dailyItems.size} ITEMS", color = MutedText, fontSize = 9.sp, letterSpacing = 1.sp)
+  }
+  if (dailyItems.isEmpty()) {
+   Box(Modifier.fillMaxWidth().padding(top = 28.dp), contentAlignment = Alignment.Center) {
+    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+     Icon(Icons.Default.ShoppingCart, null, tint = Color(0xFF4B6B5A), modifier = Modifier.size(42.dp)); Spacer(Modifier.height(8.dp))
+     Text("Your shortlist is empty", color = Color(0xFFE8F0EB), fontWeight = FontWeight.SemiBold)
+     Text("Search a medicine above to add today's purchase.", color = MutedText, fontSize = 11.sp)
+    }
+   }
+  } else {
+   LazyColumn(Modifier.weight(1f, fill = false), verticalArrangement = Arrangement.spacedBy(9.dp), contentPadding = PaddingValues(bottom = 18.dp)) {
+    items(dailyItems, key = { it.id }) { item ->
+     Card(colors = CardDefaults.cardColors(containerColor = Color(0xFF111917)), shape = RoundedCornerShape(15.dp), modifier = Modifier.fillMaxWidth().border(1.dp, Color(0xFF1D2923), RoundedCornerShape(15.dp))) {
+      Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
+       Row(verticalAlignment = Alignment.CenterVertically) {
+        Column(Modifier.weight(1f)) {
+         Text(item.medicineName + if (item.strength.isNotBlank()) " " + item.strength else "", color = Color(0xFFF1F6F2), fontWeight = FontWeight.SemiBold, fontSize = 14.sp)
+         Text("Qty ${item.quantity} • ৳${String.format(Locale.US, "%.2f", item.estimatedUnitPrice)} each", color = MutedText, fontSize = 10.sp)
+        }
+        val statusColor = when(item.purchaseStatus) { "PURCHASED" -> Green; "PARTIAL" -> Color(0xFFFFC16B); else -> Color(0xFF9AA9A1) }
+        Text(item.purchaseStatus, color = statusColor, fontSize = 9.sp, fontWeight = FontWeight.Bold)
+       }
+       Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+        Text("Estimate: ৳${String.format(Locale.US, "%.0f", item.quantity * item.estimatedUnitPrice)}", color = Color(0xFFD7E2DB), fontSize = 11.sp, modifier = Modifier.weight(1f))
+        if (item.purchaseStatus != "PURCHASED" && dailyList?.status == "OPEN") TextButton(onClick = { purchaseTarget = item; actualQty = (item.quantity - item.purchasedQuantity).coerceAtLeast(0).toString(); actualPrice = item.estimatedUnitPrice.toString(); syncMode = "MANUAL" }) { Text("Record purchase", color = Green, fontSize = 10.sp) }
+        if (item.purchaseStatus == "PENDING") TextButton(onClick = { scope.launch { dao.deletePendingItem(item.id) } }) { Text("Remove", color = Crimson, fontSize = 10.sp) }
+       }
+       if (item.purchasedQuantity > 0) {
+        Text("Bought ${item.purchasedQuantity} • Actual ৳${String.format(Locale.US, "%.2f", item.actualUnitPrice)} each", color = Green, fontSize = 10.sp)
+        if (!item.inventorySynced && item.medicineId != null) {
+         Row(verticalAlignment = Alignment.CenterVertically) {
+          Text("Not added to inventory", color = Color(0xFFFFC16B), fontSize = 10.sp, modifier = Modifier.weight(1f))
+          TextButton(onClick = { scope.launch { dao.syncPurchaseToInventory(item.id, System.currentTimeMillis()) } }) { Text("Stock IN", color = Green, fontSize = 10.sp) }
+         }
+        } else if (item.inventorySynced) Text("Inventory updated", color = Green, fontSize = 10.sp)
+       }
+      }
+     }
+    }
+   }
+  }
+  if (dailyList?.status == "CLOSED") Text("This day is closed. Pending items have been carried to the next day.", color = Color(0xFFFFC16B), fontSize = 11.sp, modifier = Modifier.padding(vertical = 8.dp))
+ }
+ if (purchaseTarget != null) {
+  val target = purchaseTarget!!
+  AlertDialog(onDismissRequest = { purchaseTarget = null }, title = { Text("Record purchase") }, text = {
+   Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+    Text(target.medicineName, fontWeight = FontWeight.Bold)
+    OutlinedTextField(actualQty, { actualQty = it.filter(Char::isDigit) }, label = { Text("Purchased quantity (max ${target.quantity})") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), singleLine = true)
+    OutlinedTextField(actualPrice, { actualPrice = it.filter { ch -> ch.isDigit() || ch == '.' } }, label = { Text("Actual unit price ৳") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), singleLine = true)
+    Text("Inventory handling", fontWeight = FontWeight.SemiBold, fontSize = 12.sp)
+    Row(verticalAlignment = Alignment.CenterVertically) { RadioButton(syncMode == "AUTO", { syncMode = "AUTO" }); Text("Automatic Stock IN", fontSize = 11.sp) }
+    Row(verticalAlignment = Alignment.CenterVertically) { RadioButton(syncMode == "MANUAL", { syncMode = "MANUAL" }); Text("Manual Stock IN", fontSize = 11.sp) }
+   }
+  }, confirmButton = { Button(enabled = (actualQty.toIntOrNull() ?: 0) in 1..target.quantity, onClick = {
+   val q = actualQty.toIntOrNull() ?: 0; val p = actualPrice.toDoubleOrNull() ?: 0.0
+   scope.launch { dao.recordPurchase(target.id, q, p, syncMode, System.currentTimeMillis()) }
+   purchaseTarget = null
+  }) { Text("Save purchase") } }, dismissButton = { TextButton(onClick = { purchaseTarget = null }) { Text("Cancel") } })
+ }
+}
+
+@Composable
+private fun DailySummaryCard(title: String, value: String, modifier: Modifier) {
+ Column(modifier.background(Color(0xFF111917), RoundedCornerShape(13.dp)).border(1.dp, Color(0xFF1D2923), RoundedCornerShape(13.dp)).padding(10.dp)) {
+  Text(title, color = MutedText, fontSize = 9.sp); Spacer(Modifier.height(5.dp)); Text(value, color = Color(0xFFF2F7F4), fontSize = 14.sp, fontWeight = FontWeight.Bold, maxLines = 1)
  }
 }
 
