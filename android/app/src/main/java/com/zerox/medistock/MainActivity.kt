@@ -203,8 +203,9 @@ private fun MediStockApp(context: Context, dao: MedicineDao, darkMode: Boolean, 
    0 -> HomeScreen(medicines, movements, Modifier.padding(pad), { page = 1 }, { addOpen = true }, prefs.getString("owner_name", "Owner") ?: "Owner", prefs.getString("shop_name", "My Shop") ?: "My Shop")
    1 -> InventoryScreen(medicines, search, { search = it }, Modifier.padding(pad), { page = 0 }, { item, action -> selected = item; mode = action })
    2 -> ShortlistScreen(dao, medicines, Modifier.padding(pad))
-   3 -> MoreScreen(Modifier.padding(pad), darkMode, onDarkModeChange, { page = 4 }, prefs.getString("owner_name", "Owner") ?: "Owner", prefs.getString("shop_name", "My Shop") ?: "My Shop")
+   3 -> MoreScreen(Modifier.padding(pad), darkMode, onDarkModeChange, { page = 4 }, { page = 5 }, prefs.getString("owner_name", "Owner") ?: "Owner", prefs.getString("shop_name", "My Shop") ?: "My Shop")
    4 -> MonthlyReportScreen(context, dao, medicines) { page = 3 }
+   5 -> DailyShortlistReportsScreen(dao, Modifier.padding(pad)) { page = 3 }
   }
  }
  if (addOpen) AddMedicineDialog({ addOpen = false }) { n, s, c, p, q, min ->
@@ -638,7 +639,7 @@ private fun DailySummaryCard(title: String, value: String, modifier: Modifier) {
 }
 
 @Composable
-private fun MoreScreen(modifier: Modifier, darkMode: Boolean, onDarkModeChange: (Boolean) -> Unit, onReports: () -> Unit, ownerName: String, shopName: String) {
+private fun MoreScreen(modifier: Modifier, darkMode: Boolean, onDarkModeChange: (Boolean) -> Unit, onReports: () -> Unit, onDailyReports: () -> Unit, ownerName: String, shopName: String) {
  val uri = LocalUriHandler.current
  LazyColumn(modifier.fillMaxSize().padding(horizontal = 18.dp), verticalArrangement = Arrangement.spacedBy(13.dp)) {
   item { Text("Settings", fontSize = 27.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 22.dp), color = MaterialTheme.colorScheme.onBackground) }
@@ -661,6 +662,11 @@ private fun MoreScreen(modifier: Modifier, darkMode: Boolean, onDarkModeChange: 
   item {
    Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface), shape = RoundedCornerShape(20.dp), modifier = Modifier.fillMaxWidth().clickable(onClick = onReports)) {
     ListItem(leadingContent = { Icon(Icons.Default.PictureAsPdf, null, tint = Green) }, headlineContent = { Text("Month-end report", fontWeight = FontWeight.SemiBold) }, supportingContent = { Text("Sales, purchases and remaining stock PDF") }, trailingContent = { Icon(Icons.Default.ChevronRight, null) })
+   }
+  }
+  item {
+   Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface), shape = RoundedCornerShape(20.dp), modifier = Modifier.fillMaxWidth().clickable(onClick = onDailyReports)) {
+    ListItem(leadingContent = { Icon(Icons.Default.ShoppingCart, null, tint = Green) }, headlineContent = { Text("Daily shortlist reports", fontWeight = FontWeight.SemiBold) }, supportingContent = { Text("Past daily purchase lists, carry-forward and actual spend") }, trailingContent = { Icon(Icons.Default.ChevronRight, null) })
    }
   }
   item { Text("DEVELOPER", color = Green, fontSize = 11.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.5.sp) }
@@ -809,4 +815,79 @@ private fun ActionCard(label: String, action: () -> Unit, modifier: Modifier) {
 @Composable
 private fun EmptyCard(title: String, description: String) {
  Card(colors = CardDefaults.cardColors(containerColor = Color.White), shape = RoundedCornerShape(16.dp), modifier = Modifier.fillMaxWidth()) { Column(Modifier.padding(18.dp)) { Text(title, fontWeight = FontWeight.Bold); Text(description, color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 13.sp) } }
+}
+
+
+@Composable
+private fun DailyShortlistReportsScreen(dao: MedicineDao, modifier: Modifier, onBack: () -> Unit) {
+ val lists by dao.observeDailyLists().collectAsState(initial = emptyList())
+ var selectedId by remember { mutableStateOf<Long?>(null) }
+ val selectedItems by dao.observeDailyItems(selectedId ?: -1L).collectAsState(initial = emptyList())
+ val selectedList = lists.firstOrNull { it.id == selectedId }
+ val estimate = selectedItems.sumOf { it.quantity * it.estimatedUnitPrice }
+ val spent = selectedItems.sumOf { it.purchasedQuantity * it.actualUnitPrice }
+ Column(modifier.fillMaxSize().background(MaterialTheme.colorScheme.background).padding(horizontal = 16.dp)) {
+  Row(Modifier.fillMaxWidth().padding(vertical = 18.dp), verticalAlignment = Alignment.CenterVertically) {
+   IconButton(onClick = onBack) { Icon(Icons.Default.ArrowBack, "Back") }
+   Column(Modifier.weight(1f)) {
+    Text("SHORTLIST ARCHIVE", color = Green, fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.2.sp)
+    Text("Daily reports", fontSize = 23.sp, fontWeight = FontWeight.Bold)
+   }
+  }
+  if (selectedList == null) {
+   if (lists.isEmpty()) {
+    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+     Column(horizontalAlignment = Alignment.CenterHorizontally) {
+      Icon(Icons.Default.ReceiptLong, null, tint = Green, modifier = Modifier.size(42.dp))
+      Spacer(Modifier.height(10.dp))
+      Text("No daily reports yet", fontWeight = FontWeight.Bold)
+      Text("Your shortlist history will appear here.", color = MutedText, fontSize = 12.sp)
+     }
+    }
+   } else {
+    LazyColumn(verticalArrangement = Arrangement.spacedBy(9.dp), contentPadding = PaddingValues(bottom = 20.dp)) {
+     items(lists, key = { it.id }) { list ->
+      Card(Modifier.fillMaxWidth().clickable { selectedId = list.id }, colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface), shape = RoundedCornerShape(16.dp)) {
+       Row(Modifier.padding(15.dp), verticalAlignment = Alignment.CenterVertically) {
+        Box(Modifier.size(42.dp).background(Color(0xFF103526), RoundedCornerShape(13.dp)), contentAlignment = Alignment.Center) { Icon(Icons.Default.CalendarMonth, null, tint = Green) }
+        Spacer(Modifier.width(12.dp))
+        Column(Modifier.weight(1f)) {
+         Text(list.localDate, fontWeight = FontWeight.Bold)
+         Text(if (list.status == "CLOSED") "Day completed" else "Current day", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 11.sp)
+        }
+        Icon(Icons.Default.ChevronRight, null, tint = Green)
+       }
+      }
+     }
+    }
+   }
+  } else {
+   TextButton(onClick = { selectedId = null }) { Icon(Icons.Default.ArrowBack, null); Spacer(Modifier.width(5.dp)); Text("All reports") }
+   Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface), shape = RoundedCornerShape(18.dp), modifier = Modifier.fillMaxWidth()) {
+    Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+     Text(selectedList.localDate, fontSize = 18.sp, fontWeight = FontWeight.Bold)
+     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) { Text("Estimated total", color = MutedText); Text("৳" + String.format(Locale.US, "%.2f", estimate), fontWeight = FontWeight.SemiBold) }
+     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) { Text("Actual spent", color = MutedText); Text("৳" + String.format(Locale.US, "%.2f", spent), color = Green, fontWeight = FontWeight.Bold) }
+     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) { Text("Remaining estimate", color = MutedText); Text("৳" + String.format(Locale.US, "%.2f", (estimate-spent).coerceAtLeast(0.0))) }
+    }
+   }
+   Spacer(Modifier.height(12.dp))
+   LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp), contentPadding = PaddingValues(bottom = 20.dp)) {
+    items(selectedItems, key = { it.id }) { item ->
+     Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface), shape = RoundedCornerShape(14.dp), modifier = Modifier.fillMaxWidth()) {
+      Row(Modifier.padding(13.dp), verticalAlignment = Alignment.CenterVertically) {
+       Column(Modifier.weight(1f)) {
+        Text(item.medicineName + if (item.strength.isNotBlank()) " " + item.strength else "", fontWeight = FontWeight.SemiBold)
+        Text("Planned: ${item.quantity} • Bought: ${item.purchasedQuantity} • ${item.purchaseStatus}", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 10.sp)
+       }
+       Column(horizontalAlignment = Alignment.End) {
+        Text("৳" + String.format(Locale.US, "%.2f", item.purchasedQuantity * item.actualUnitPrice), color = Green, fontWeight = FontWeight.Bold, fontSize = 12.sp)
+        Text("Spent", color = MutedText, fontSize = 9.sp)
+       }
+      }
+     }
+    }
+   }
+  }
+ }
 }
