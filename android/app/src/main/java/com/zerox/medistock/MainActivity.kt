@@ -484,7 +484,7 @@ private fun MedicineCard(item: MedicineEntity, onStock: (MedicineEntity, String)
 
 @Composable
 private fun ShortlistScreen(dao: MedicineDao, medicines: List<MedicineEntity>, modifier: Modifier) {
- val today = remember { java.time.LocalDate.now().toString() }
+ var today by remember { mutableStateOf(java.time.LocalDate.now().toString()) }
  var dailyList by remember { mutableStateOf<DailyPurchaseListEntity?>(null) }
  val scope = rememberCoroutineScope()
  var query by remember { mutableStateOf("") }
@@ -496,6 +496,7 @@ private fun ShortlistScreen(dao: MedicineDao, medicines: List<MedicineEntity>, m
  var actualPrice by remember { mutableStateOf("0") }
  var syncMode by remember { mutableStateOf("MANUAL") }
  val catalog by dao.searchCatalog(query.trim().lowercase(), query.trim().lowercase()).collectAsState(initial = emptyList())
+ LaunchedEffect(Unit) { while (true) { kotlinx.coroutines.delay(30_000); val currentDate = java.time.LocalDate.now().toString(); if (currentDate != today) today = currentDate } }
  LaunchedEffect(today) { dailyList = dao.ensureDailyList(today, System.currentTimeMillis()) }
  val listId = dailyList?.id ?: 0L
  val dailyItems by dao.observeDailyItems(listId).collectAsState(initial = emptyList())
@@ -537,7 +538,7 @@ private fun ShortlistScreen(dao: MedicineDao, medicines: List<MedicineEntity>, m
     }
     matchingCatalog.forEach { med ->
      if (suggestions.none { it.name.equals(med.name, true) }) {
-      Row(Modifier.fillMaxWidth().clickable { query = med.name; estimatedPrice = "0" }.padding(11.dp), verticalAlignment = Alignment.CenterVertically) {
+      Row(Modifier.fillMaxWidth().clickable { selectedMedicine = medicines.firstOrNull { it.name.equals(med.name, true) }; query = med.name; estimatedPrice = selectedMedicine?.unitPrice?.toString() ?: "0" }.padding(11.dp), verticalAlignment = Alignment.CenterVertically) {
        Icon(Icons.Default.History, null, tint = Green, modifier = Modifier.size(18.dp)); Spacer(Modifier.width(9.dp)); Text(med.name + if (med.strength.isNotBlank()) " " + med.strength else "", color = Color.White, fontSize = 13.sp)
       }
      }
