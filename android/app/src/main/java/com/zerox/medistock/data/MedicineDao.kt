@@ -149,13 +149,14 @@ interface MedicineDao {
         val remaining = item.quantity - totalPurchased
         val totalCost = item.purchasedQuantity * item.actualUnitPrice + purchased * actualUnitPrice
         val blendedPrice = if (totalPurchased > 0) totalCost / totalPurchased else actualUnitPrice
+        val effectiveSyncMode = if (item.purchasedQuantity > 0) item.stockSyncMode else syncMode
         val status = when {
             totalPurchased <= 0 -> "PENDING"
             remaining > 0 -> "PARTIAL"
             else -> "PURCHASED"
         }
-        updatePurchase(itemId, totalPurchased, blendedPrice, status, syncMode)
-        if (syncMode == "AUTO" && purchased > 0) {
+        updatePurchase(itemId, totalPurchased, blendedPrice, status, effectiveSyncMode)
+        if (effectiveSyncMode == "AUTO" && purchased > 0) {
             val medicine = item.medicineId?.let { getMedicine(it) }
             if (medicine != null) {
                 setQty(medicine.id, medicine.quantity + purchased)
