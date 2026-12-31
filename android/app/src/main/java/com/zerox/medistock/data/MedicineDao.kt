@@ -86,6 +86,7 @@ interface MedicineDao {
         val created = getDailyList(date) ?: DailyPurchaseListEntity(id = newId, localDate = date, createdAt = now)
         val previous = getPreviousDailyList(date)
         if (previous != null) {
+            closeDailyList(previous.id, now)
             getCarryForwardItems(previous.id).forEach { old ->
                 val remaining = (old.quantity - old.purchasedQuantity).coerceAtLeast(0)
                 if (remaining > 0) insertDailyItem(
@@ -105,6 +106,26 @@ interface MedicineDao {
             }
         }
         return created
+    }
+
+    @Transaction
+    suspend fun syncPurchaseToInventory(itemId: Long, now: Long) {
+        val item = getDailyItem(itemId) ?: return
+        if (item.inventorySynced || item.purchasedQuantity <= 0) return
+        val medicine = item.medicineId?.let { getMedicine(it) } ?: return
+        setQty(medicine.id, medicine.quantity + item.purchasedQuantity)
+        insertMovement(
+            StockMovementEntity(
+                medicineId = medicine.id,
+                medicineName = medicine.name,
+                movementType = "IN",
+                quantity = item.purchasedQuantity,
+                unitPrice = item.actualUnitPrice,
+                totalAmount = item.purchasedQuantity * item.actualUnitPrice,
+                occurredAt = now
+            )
+        )
+        markInventorySynced(itemId)
     }
 
     @Transaction
