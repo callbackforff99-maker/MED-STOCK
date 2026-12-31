@@ -4,16 +4,20 @@ import android.content.Context
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.draw.clip
 import androidx.compose.runtime.LaunchedEffect
 import kotlinx.coroutines.delay
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.background
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.*
@@ -22,6 +26,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
@@ -233,12 +238,17 @@ private fun MoreScreen(modifier: Modifier, darkMode: Boolean, onDarkModeChange: 
    Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface), shape = RoundedCornerShape(26.dp), modifier = Modifier.fillMaxWidth()) {
     Column(Modifier.padding(18.dp)) {
      Row(verticalAlignment = Alignment.CenterVertically) {
-      Box(Modifier.size(62.dp).background(Brush.linearGradient(listOf(Color(0xFF00D98B), Color(0xFF075B3D))), RoundedCornerShape(22.dp)), contentAlignment = Alignment.Center) { Text("S", color = Color(0xFF04130C), fontSize = 30.sp, fontWeight = FontWeight.Black) }
+      Box(
+       Modifier.size(88.dp).border(3.dp, Brush.linearGradient(listOf(Color(0xFF00F59B), Color(0xFF087A53))), CircleShape).padding(4.dp).clip(CircleShape),
+       contentAlignment = Alignment.Center
+      ) {
+       Image(painter = painterResource(id = R.drawable.developer_shafin), contentDescription = "SHAFIN — STOCK X developer portrait", modifier = Modifier.fillMaxSize().clip(CircleShape))
+      }
       Spacer(Modifier.width(14.dp))
       Column(Modifier.weight(1f)) {
        Text("SHAFIN", fontSize = 19.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = 1.5.sp)
-       Text("DEVELOPED BY ZEROX", color = Green, fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.2.sp)
-       Text("App Developer", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 12.sp)
+       Text("FOUNDER & DEVELOPER", color = Green, fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.0.sp)
+       Text("ZEROX • STOCK X", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 12.sp)
       }
       Icon(Icons.Default.Verified, null, tint = Green)
      }
