@@ -200,7 +200,7 @@ private fun MediStockApp(context: Context, dao: MedicineDao, darkMode: Boolean, 
  ) { pad ->
   when (page) {
    0 -> HomeScreen(medicines, Modifier.padding(pad), { page = 1 }, { addOpen = true }, prefs.getString("owner_name", "Owner") ?: "Owner", prefs.getString("shop_name", "My Shop") ?: "My Shop")
-   1 -> InventoryScreen(medicines, search, { search = it }, Modifier.padding(pad), { item, action -> selected = item; mode = action })
+   1 -> InventoryScreen(medicines, search, { search = it }, Modifier.padding(pad), { page = 0 }, { item, action -> selected = item; mode = action })
    2 -> ShortlistScreen(medicines.filter { it.quantity <= it.minimumStock }, Modifier.padding(pad))
    3 -> MoreScreen(Modifier.padding(pad), darkMode, onDarkModeChange, { page = 4 }, prefs.getString("owner_name", "Owner") ?: "Owner", prefs.getString("shop_name", "My Shop") ?: "My Shop")
    4 -> MonthlyReportScreen(context, dao, medicines) { page = 3 }
@@ -237,14 +237,115 @@ private fun HomeScreen(data: List<MedicineEntity>, modifier: Modifier, inventory
 }
 
 @Composable
-private fun InventoryScreen(data: List<MedicineEntity>, search: String, onSearch: (String) -> Unit, modifier: Modifier, onStock: (MedicineEntity, String) -> Unit) {
- val filtered = data.filter { it.name.contains(search, true) || it.company.contains(search, true) || it.strength.contains(search, true) }
- Column(modifier.fillMaxSize().padding(horizontal = 16.dp)) {
-  Text("Inventory", fontSize = 26.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 22.dp, bottom = 12.dp))
-  OutlinedTextField(search, onSearch, Modifier.fillMaxWidth(), placeholder = { Text("Search medicines") }, leadingIcon = { Icon(Icons.Default.Search, null) }, singleLine = true, shape = RoundedCornerShape(14.dp))
-  Spacer(Modifier.height(12.dp))
-  if (filtered.isEmpty()) EmptyCard("No medicines found", "Tap + to add your first medicine.")
-  else LazyColumn(verticalArrangement = Arrangement.spacedBy(10.dp)) { items(filtered, key = { it.id }) { medicine -> MedicineCard(medicine, onStock) } }
+private fun InventoryScreen(data: List<MedicineEntity>, search: String, onSearch: (String) -> Unit, modifier: Modifier, onBack: () -> Unit, onStock: (MedicineEntity, String) -> Unit) {
+ var selectedFilter by remember { mutableStateOf("All") }
+ var lowFirst by remember { mutableStateOf(false) }
+ val lowCount = data.count { it.quantity <= it.minimumStock }
+ val inStockCount = data.size - lowCount
+ val matching = data.filter { it.name.contains(search, true) || it.company.contains(search, true) || it.strength.contains(search, true) }
+ val filtered = matching.filter {
+  when (selectedFilter) {
+   "In Stock" -> it.quantity > it.minimumStock
+   "Low Stock" -> it.quantity <= it.minimumStock
+   else -> true
+  }
+ }.let { list -> if (lowFirst) list.sortedBy { if (it.quantity <= it.minimumStock) 0 else 1 } else list }
+ Column(modifier.fillMaxSize().background(Color(0xFF050908)).padding(horizontal = 16.dp)) {
+  Row(Modifier.fillMaxWidth().padding(top = 18.dp, bottom = 16.dp), verticalAlignment = Alignment.CenterVertically) {
+   IconButton(onClick = onBack, modifier = Modifier.size(40.dp)) { Icon(Icons.Default.ArrowBack, "Back", tint = Color(0xFFEAF5EF)) }
+   Text("Inventory", color = Color(0xFFF3F8F5), fontSize = 20.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f), textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+   Spacer(Modifier.size(40.dp))
+  }
+  Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+   OutlinedTextField(
+    value = search, onValueChange = onSearch,
+    modifier = Modifier.weight(1f).height(48.dp),
+    placeholder = { Text("Search medicines...", color = Color(0xFF8B9991), fontSize = 13.sp) },
+    leadingIcon = { Icon(Icons.Default.Search, null, tint = Color(0xFF9BAAA2), modifier = Modifier.size(19.dp)) },
+    singleLine = true, shape = RoundedCornerShape(13.dp),
+    colors = OutlinedTextFieldDefaults.colors(
+     focusedContainerColor = Color(0xFF111917), unfocusedContainerColor = Color(0xFF111917),
+     focusedBorderColor = Color(0xFF26362F), unfocusedBorderColor = Color(0xFF26362F),
+     focusedTextColor = Color(0xFFF0F6F2), unfocusedTextColor = Color(0xFFF0F6F2),
+     cursorColor = Green
+    )
+   )
+   Spacer(Modifier.width(9.dp))
+   IconButton(onClick = { lowFirst = !lowFirst }, modifier = Modifier.size(48.dp).background(Color(0xFF111917), RoundedCornerShape(13.dp)).border(1.dp, Color(0xFF26362F), RoundedCornerShape(13.dp))) {
+    Icon(Icons.Default.FilterList, "Prioritize low stock", tint = if (lowFirst) Green else Color(0xFFB7C4BD))
+   }
+  }
+  Spacer(Modifier.height(16.dp))
+  Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+   listOf("All" to data.size, "In Stock" to inStockCount, "Low Stock" to lowCount).forEach { (label, count) ->
+    val active = selectedFilter == label
+    Box(
+     Modifier.weight(1f).height(36.dp).clip(RoundedCornerShape(10.dp))
+      .background(if (active) Green else Color(0xFF151D19))
+      .border(1.dp, if (active) Green else Color(0xFF26332D), RoundedCornerShape(10.dp))
+      .clickable { selectedFilter = label },
+     contentAlignment = Alignment.Center
+    ) {
+     Text("$label ($count)", color = if (active) Color(0xFF002116) else Color(0xFFD0DAD4), fontSize = 11.sp, fontWeight = if (active) FontWeight.Bold else FontWeight.Medium, maxLines = 1)
+    }
+   }
+  }
+  Spacer(Modifier.height(14.dp))
+  if (filtered.isEmpty()) {
+   Box(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
+    Column(Modifier.padding(top = 48.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+     Box(Modifier.size(64.dp).background(Color(0xFF10241A), RoundedCornerShape(18.dp)), contentAlignment = Alignment.Center) { Icon(Icons.Default.Inventory2, null, tint = Green, modifier = Modifier.size(30.dp)) }
+     Spacer(Modifier.height(12.dp))
+     Text(if (search.isNotBlank()) "No matching medicines" else if (selectedFilter == "Low Stock") "No low-stock medicines" else "No medicines yet", color = Color(0xFFE5EEE8), fontWeight = FontWeight.SemiBold, fontSize = 16.sp)
+     Text(if (search.isNotBlank()) "Try another medicine name or strength." else "Add a medicine to see it in your inventory.", color = Color(0xFF8B9991), fontSize = 12.sp)
+    }
+   }
+  } else {
+   LazyColumn(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(10.dp), contentPadding = PaddingValues(bottom = 90.dp)) {
+    items(filtered, key = { it.id }) { medicine ->
+     InventoryReferenceCard(medicine, onStock)
+    }
+   }
+  }
+ }
+}
+
+@Composable
+private fun InventoryReferenceCard(item: MedicineEntity, onStock: (MedicineEntity, String) -> Unit) {
+ val low = item.quantity <= item.minimumStock
+ val accent = if (low) Color(0xFFFFB65C) else Green
+ Card(
+  colors = CardDefaults.cardColors(containerColor = Color(0xFF111917)),
+  shape = RoundedCornerShape(15.dp),
+  modifier = Modifier.fillMaxWidth().border(1.dp, Color(0xFF1D2923), RoundedCornerShape(15.dp))
+ ) {
+  Row(Modifier.fillMaxWidth().padding(horizontal = 11.dp, vertical = 11.dp), verticalAlignment = Alignment.CenterVertically) {
+   Box(Modifier.size(48.dp).background(if (low) Color(0xFF292116) else Color(0xFF142820), RoundedCornerShape(9.dp)), contentAlignment = Alignment.Center) {
+    Box(Modifier.size(27.dp, 35.dp).background(Brush.linearGradient(if (low) listOf(Color(0xFFFFD48B), Color(0xFFB77B32)) else listOf(Color(0xFFBCE8F5), Color(0xFF438DB5))), RoundedCornerShape(4.dp)), contentAlignment = Alignment.Center) {
+     Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
+      Box(Modifier.fillMaxWidth().height(4.dp).background(if (low) Color(0xFF8E5523) else Color(0xFF17658B)))
+      Spacer(Modifier.height(4.dp))
+      Icon(Icons.Default.Add, null, tint = Color.White, modifier = Modifier.size(14.dp))
+     }
+    }
+   }
+   Spacer(Modifier.width(11.dp))
+   Column(Modifier.weight(1f)) {
+    Text(item.name + if (item.strength.isNotBlank()) " " + item.strength else "", color = Color(0xFFF1F6F2), fontSize = 13.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
+    Text("Stock: ${item.quantity} pcs", color = Color(0xFF9BA9A1), fontSize = 11.sp)
+    if (item.company.isNotBlank()) Text(item.company, color = Color(0xFF75857B), fontSize = 10.sp, maxLines = 1)
+   }
+   Spacer(Modifier.width(6.dp))
+   Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(7.dp)) {
+    Box(Modifier.background(if (low) Color(0xFF3A2918) else Color(0xFF0D3023), RoundedCornerShape(8.dp)).padding(horizontal = 9.dp, vertical = 5.dp)) {
+     Text(if (low) "Low Stock" else "In Stock", color = if (low) Color(0xFFFFB65C) else Color(0xFF39E6A5), fontSize = 10.sp, fontWeight = FontWeight.SemiBold)
+    }
+    Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+     TextButton(onClick = { onStock(item, "OUT") }, contentPadding = PaddingValues(horizontal = 5.dp, vertical = 0.dp), modifier = Modifier.height(27.dp)) { Text("OUT", color = Color(0xFFFF8585), fontSize = 9.sp) }
+     TextButton(onClick = { onStock(item, "IN") }, contentPadding = PaddingValues(horizontal = 5.dp, vertical = 0.dp), modifier = Modifier.height(27.dp)) { Text("IN", color = Green, fontSize = 9.sp) }
+    }
+   }
+  }
  }
 }
 
