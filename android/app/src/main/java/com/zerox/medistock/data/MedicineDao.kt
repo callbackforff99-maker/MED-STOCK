@@ -45,6 +45,9 @@ interface MedicineDao {
     @Query("SELECT * FROM daily_purchase_lists WHERE localDate=:date LIMIT 1")
     suspend fun getDailyList(date: String): DailyPurchaseListEntity?
 
+    @Query("SELECT * FROM daily_purchase_lists ORDER BY localDate DESC")
+    fun observeDailyLists(): Flow<List<DailyPurchaseListEntity>>
+
     @Insert(onConflict = OnConflictStrategy.IGNORE)
     suspend fun insertDailyList(list: DailyPurchaseListEntity): Long
 
